@@ -1,149 +1,37 @@
-# Matport
+# MatPort
 
-**Central identity and authentication for CyanAutomation applications.**
+MatPort is the planned shared identity service for [MatMetrics](https://github.com/CyanAutomation/matmetrics) and [MatTrakker](https://github.com/CyanAutomation/mattrakker). The aim is one account across independently deployed applications, with [Keiko Dojo](https://github.com/CyanAutomation/keiko-dojo) continuing to enforce access to judo sessions.
 
-Matport is an independent identity service providing authentication, user identity, session management and secure token issuance for applications across the CyanAutomation ecosystem.
-
-Built on Better Auth and Cloudflare, Matport allows applications such as **MatMetrics**, **MatTrakker** and **Keiko Dojo** to share a consistent user identity without depending on each other's authentication implementations.
-
-**Status: Planning — extraction from MatMetrics pending.**
-
-## Purpose
-
-Authentication is currently implemented by a Cloudflare Better Auth Worker maintained inside the MatMetrics repository.
-
-This creates unnecessary coupling as new applications are introduced.
-
-Matport extracts authentication into an independently maintained, deployed and versioned service.
-
-Its primary objectives are:
-
-- Provide one authoritative identity for users across CyanAutomation applications.
-- Support email/password authentication, passkeys and secure account recovery.
-- Provide independently managed authentication sessions and signing keys.
-- Issue short-lived, audience-scoped tokens for authorised backend services.
-- Allow applications to authenticate users without communicating with MatMetrics.
-- Preserve existing account identities, credentials and access during migration.
-- Establish a reusable identity service for future applications.
-
-## Architecture
-
-Matport will be implemented as a standalone Cloudflare Worker using Better Auth.
-
-It will own its authentication database, migrations, deployment configuration and operational lifecycle.
-
-| Component | Responsibility |
-|---|---|
-| **Matport** | User identity, authentication, sessions, passkeys, account recovery and token issuance |
-| **MatMetrics** | Training analytics and session management frontend |
-| **MatTrakker** | Standalone, offline-first Judo session tracking application |
-| **Keiko Dojo** | Authoritative Judo session API and storage |
-
-MatMetrics and MatTrakker will each integrate directly with Matport for authentication.
-
-Both applications will independently access Keiko Dojo through their own server-side API boundaries.
-
-Neither application will depend on the other's authentication code or API.
-
-## Core capabilities
-
-### Authentication
-
-- Verified email and password sign-in.
-- WebAuthn passkeys.
-- Password setup and reset.
-- Email verification.
-- Secure session creation, renewal and revocation.
-- Account recovery.
-- Controlled user registration.
-
-### Identity management
-
-- Stable, application-independent user identifiers.
-- One identity shared across authorised applications.
-- Identity continuity when new applications are introduced.
-- No duplication of user accounts between MatMetrics and MatTrakker.
-
-### Token services
-
-- EdDSA-signed JSON Web Tokens.
-- Public JWKS endpoint for independent verification.
-- Audience-specific application tokens.
-- Short-lived, user-scoped Keiko Dojo access tokens.
-- Explicit permissions and scopes.
-- Server-side token exchange, never exposing Keiko credentials to browsers.
-
-### Security
-
-- Secure, host-only session cookies.
-- Exact trusted-origin validation.
-- CSRF protection.
-- Rate limiting.
-- Controlled WebAuthn relying-party configuration.
-- Server-side secrets and private signing keys.
-- No wildcard credentialed CORS.
-- No token or credential leakage in application logs.
-
-## Technology
-
-The proposed implementation uses:
-
-- **Cloudflare Workers** for hosting and API execution.
-- **Cloudflare D1** as the identity database.
-- **Better Auth** for authentication and session management.
-- **TypeScript** for the service implementation.
-- **Resend** for verification and account-recovery emails.
-- **GitHub Actions** for validation and controlled deployment.
-
-Matport will own its database schema, migration history, CI/CD workflows and operational documentation.
-
-## Migration from MatMetrics
-
-The initial implementation will extract the existing Better Auth Worker from `CyanAutomation/matmetrics`.
-
-The migration must preserve:
-
-- Existing Better Auth user IDs.
-- Password hashes and authentication accounts.
-- Registered passkey credentials.
-- Existing identity mappings.
-- JWT signing trust and key material.
-- Verified email addresses.
-- Account recovery capabilities.
-- Existing session and application data ownership.
-
-The current identity database is part of MatMetrics' `matmetrics-data` D1 database, so the extraction requires a controlled database migration rather than simply moving source files.
-
-Matport should ultimately own a dedicated identity database, while MatMetrics retains its application-specific data.
-
-A staged migration must prevent conflicting identity writes and maintain a tested rollback or recovery route.
-
-Existing passkeys are associated with the current MatMetrics WebAuthn relying-party ID. Moving authentication to a new domain requires a deliberate credential coexistence and re-enrolment strategy; existing passkeys cannot simply be reassigned to a new domain.
+**Status: design only.** This repository contains documentation, not a Worker, database schema, CI pipeline, or deployed service. The [MatMetrics Auth Worker](https://github.com/CyanAutomation/matmetrics/tree/main/workers/matmetrics-auth) remains the current implementation.
 
 ## Service boundaries
 
-**Matport owns identity, not application data.**
+| Component | Role |
+| --- | --- |
+| MatPort | Proposed authority for user identity, sign-in, passkeys, account recovery, sessions and token issuance. The starting stack is TypeScript, Better Auth, Cloudflare Workers and D1, with mocked email delivery in tests. |
+| MatMetrics | Owns its application API, preferences and analytics. Retains a server-side boundary for downstream service tokens. |
+| MatTrakker | Owns offline session capture and local data. Sign-in and any future sync must not require the MatMetrics app. |
+| Keiko Dojo | Owns session data and authorisation. Verifies short-lived, scoped service tokens; it does not own sign-in or credential storage. |
 
-It will not manage Judo sessions, analytics, training plans, GitHub Markdown backups or application-specific preferences.
+MatPort does not own training records, analytics, preferences, or GitHub backups.
 
-Similarly, MatMetrics and MatTrakker will not manage authentication databases, signing keys or password credentials.
+## Phase 1: prove compatibility before cutover
 
-Keiko Dojo remains responsible for authorising session operations using trusted identity tokens.
+Extract the smallest compatibility slice of the current Auth Worker into a separately buildable Worker. Use local D1 and synthetic accounts only. Add GitHub Actions checks for build, lint/typecheck, migrations and contract tests. Do not deploy, route production traffic, move production data, or change the public sign-in origin, relying-party ID, issuer or consumer trust.
 
-## Initial delivery roadmap
+The milestone is a repeatable fixture test: an existing account can sign in and recover without changing its user ID; a newly registered account has the expected identity mapping; and both application-facing and backend tokens preserve the current contract. Cover rejection of invalid signature, issuer, audience, scope, expired tokens and mismatched identities. Mock email and prove the unauthorised exchange is rejected. Never put the backend token in browser storage.
 
-1. **Foundation:** Establish the Matport repository, architecture, Cloudflare Worker, independent test suite and CI.
-2. **Authentication extraction:** Move Better Auth functionality and tests out of the MatMetrics codebase, eliminating application-specific dependencies.
-3. **Data ownership:** Introduce a dedicated identity D1 database and implement a verified migration preserving existing user accounts and credentials.
-4. **Token contracts:** Establish stable JWT/JWKS and server-to-server token exchange interfaces for MatMetrics, MatTrakker and Keiko Dojo.
-5. **Consumer integration:** Integrate both frontend applications independently, including authentication, session handling and account recovery.
-6. **Production migration:** Perform a controlled cutover with verified account continuity, passkey compatibility, monitoring and rollback safeguards.
-7. **Retirement:** Remove the obsolete authentication implementation and migration ownership from MatMetrics once Matport is proven operational.
+## Migration decisions before production
 
-## Long-term vision
+- **Identity and data ownership:** MatMetrics' D1 migrations currently create an app identity mapping in the same transaction as the Better Auth user. Preserve stable IDs and test existing and new accounts before relocating this logic. Define one writer per record type, test reconciliation and explicitly plan recovery for writes made after cutover.
+- **Passkeys and recovery:** Keep the current browser origin and WebAuthn relying-party ID during extraction. A credential remains bound to its original relying-party ID; copying rows does not make it valid for a different one. Rehearse verified-email recovery and, if needed, re-enrolment against the same account before changing the public sign-in flow.
+- **Tokens and sessions:** Preserve issuer, audiences, subject semantics, signing trust and session behaviour during the compatibility phase. Plan JWKS rotation and validator overlap separately. Evaluate a standard redirect-based sign-in flow for separately hosted apps without sharing session cookies across domains.
 
-Matport becomes the reusable identity foundation for CyanAutomation.
+Treat **isolated code extraction**, **identity database cutover**, and **public sign-in domain migration** as separate milestones. Retire the old Auth Worker only after both clients are proven and rollback is rehearsed.
 
-New applications can integrate with a stable authentication service without implementing their own credential storage or depending on another application's infrastructure.
+## References
 
-**One identity service. Multiple independent applications.**
+- [Current MatMetrics Auth Worker](https://github.com/CyanAutomation/matmetrics/tree/main/workers/matmetrics-auth)
+- [D1 identity-mapping migration](https://github.com/CyanAutomation/matmetrics/blob/main/workers/matmetrics-data/migrations/0005_better_auth_identity_trigger.sql)
+- [MatMetrics passkey migration plan](https://github.com/CyanAutomation/matmetrics/blob/main/docs/architecture/passkey-domain-migration.md)
+- [Keiko Dojo identity and revocation contract](https://github.com/CyanAutomation/keiko-dojo/blob/main/docs/decisions/0002-identity-and-revocation.md)
