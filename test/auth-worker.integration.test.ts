@@ -1,0 +1,302 @@
+import { env } from 'cloudflare:workers';
+import { hashPassword } from 'better-auth/crypto';
+import { createLocalJWKSet, jwtVerify } from 'jose';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createWorker, type AuthEmailMessage } from '../src/index';
+
+const capturedEmails: AuthEmailMessage[] = [];
+const worker = createWorker(env, {
+  async send(message) {
+    capturedEmails.push(message);
+  },
+});
+
+function setSignupEnabled(enabled: boolean) {
+  Object.assign(env, { AUTH_SIGNUP_ENABLED: enabled ? 'true' : 'false' });
+}
+
+function request(
+  path: string,
+  options: {
+    method?: string;
+    body?: unknown;
+    cookie?: string;
+    origin?: string | null;
+    fetchSite?: string;
+    redirect?: RequestRedirect;
+  } = {},
+): Request {
+  const headers = new Headers();
+  if (options.origin !== null) {
+    headers.set('Origin', options.origin ?? env.AUTH_FRONTEND_ORIGIN);
+  }
+  headers.set('Sec-Fetch-Site', options.fetchSite ?? 'same-origin');
+  if (options.cookie) headers.set('Cookie', options.cookie);
+  if (options.body !== undefined) headers.set('Content-Type', 'application/json');
+  const pathname = path.startsWith('/__internal/') ? path : `/api/auth${path}`;
+  return new Request(`http://localhost:9002${pathname}`, {
+    method: options.method ?? 'GET',
+    headers,
+    redirect: options.redirect,
+    ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+  });
+}
+
+function workerFetch(path: string, options: Parameters<typeof request>[1] = {}) {
+  return worker.fetch(request(path, options));
+}
+
+async function seedSyntheticAccount() {
+  const userId = 'matport-synthetic-existing-user';
+  const email = 'synthetic-existing-user@example.test';
+  const now = Date.now();
+  const password = 'local-synthetic-password-123';
+  const passwordHash = await hashPassword(password);
+  await env.DB.prepare(
+    'INSERT INTO user (id, name, email, emailVerified, image, createdAt, updatedAt) VALUES (?, ?, ?, 1, NULL, ?, ?)',
+  ).bind(userId, 'Synthetic Existing User', email, now, now).run();
+  await env.DB.prepare(
+    "INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)",
+  ).bind(`account-${userId}`, userId, userId, passwordHash, now, now).run();
+  return { userId, email, password };
+}
+
+async function mappedIdentity(userId: string) {
+  return env.DB.prepare(
+    'SELECT app_user_id, provider, provider_subject FROM auth_identities WHERE app_user_id = ?',
+  ).bind(userId).first<{
+    app_user_id: string;
+    provider: string;
+    provider_subject: string;
+  }>();
+}
+
+describe('MatPort local auth Worker', () => {
+  beforeEach(() => {
+    capturedEmails.length = 0;
+    setSignupEnabled(false);
+  });
+
+  it('keeps registration closed by default and rejects cross-origin writes', async () => {
+    const signup = await workerFetch('/sign-up/email', {
+      method: 'POST',
+      body: {
+        name: 'New Synthetic User',
+        email: 'new-synthetic-user@example.test',
+        password: 'local-synthetic-password-123',
+      },
+    });
+    expect(signup.status).toBe(403);
+
+    setSignupEnabled(true);
+    const crossOrigin = await workerFetch('/sign-up/email', {
+      method: 'POST',
+      origin: 'https://attacker.example',
+      body: {
+        name: 'New Synthetic User',
+        email: 'cross-origin@example.test',
+        password: 'local-synthetic-password-123',
+      },
+    });
+    expect(crossOrigin.status).toBe(403);
+
+    const missingOrigin = await workerFetch('/sign-up/email', {
+      method: 'POST',
+      origin: null,
+      body: {
+        name: 'New Synthetic User',
+        email: 'missing-origin@example.test',
+        password: 'local-synthetic-password-123',
+      },
+    });
+    expect(missingOrigin.status).toBe(403);
+  });
+
+  it('signs in the seeded account, resolves its session, and invalidates it on sign-out', async () => {
+    const account = await seedSyntheticAccount();
+    const denied = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: 'wrong-password' },
+    });
+    expect(denied.status).toBeGreaterThanOrEqual(400);
+
+    const signin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    });
+    expect(signin.status).toBe(200);
+    const setCookie = signin.headers.get('set-cookie');
+    expect(setCookie).toContain('better-auth.session_token=');
+    expect(setCookie).not.toMatch(/;\s*Domain=/i);
+    expect(setCookie).toMatch(/;\s*HttpOnly/i);
+    const cookie = setCookie!.split(';', 1)[0]!;
+
+    const sessionResponse = await workerFetch('/get-session', { cookie });
+    const session = await sessionResponse.json() as { user: { id: string } };
+    expect(session.user.id).toBe(account.userId);
+
+    const signout = await workerFetch('/sign-out', { method: 'POST', cookie });
+    expect(signout.status).toBe(200);
+    const afterSignout = await workerFetch('/get-session', { cookie });
+    expect(await afterSignout.json()).toBeNull();
+  });
+
+  it('recovers a verified existing account without changing its canonical ID', async () => {
+    const account = await seedSyntheticAccount();
+    const initialSignin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    });
+    const initialCookie = initialSignin.headers.get('set-cookie')!.split(';', 1)[0]!;
+
+    const resetRequest = await workerFetch('/request-password-reset', {
+      method: 'POST',
+      body: { email: account.email, redirectTo: 'http://localhost:9002/reset-password' },
+    });
+    expect(resetRequest.status).toBe(200);
+    const resetEmail = capturedEmails.find((message) => message.kind === 'password-reset');
+    expect(resetEmail?.to).toBe(account.email);
+    expect(new URL(resetEmail!.url).origin).toBe(env.AUTH_PUBLIC_URL);
+
+    const reset = await workerFetch('/reset-password', {
+      method: 'POST',
+      body: { token: resetEmail!.token, newPassword: 'recovered-password-456' },
+    });
+    expect(reset.status).toBe(200);
+
+    const user = await env.DB.prepare('SELECT id, emailVerified FROM user WHERE email = ?')
+      .bind(account.email).first<{ id: string; emailVerified: number }>();
+    expect(user).toEqual({ id: account.userId, emailVerified: 1 });
+    expect(await mappedIdentity(account.userId)).toEqual({
+      app_user_id: account.userId,
+      provider: 'better-auth',
+      provider_subject: account.userId,
+    });
+    const priorSession = await workerFetch('/get-session', { cookie: initialCookie });
+    expect(await priorSession.json()).toBeNull();
+
+    const recoveredSignin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: 'recovered-password-456' },
+    });
+    expect(recoveredSignin.status).toBe(200);
+    const recoveredCookie = recoveredSignin.headers.get('set-cookie')!.split(';', 1)[0]!;
+    const recoveredSession = await workerFetch('/get-session', { cookie: recoveredCookie });
+    const session = await recoveredSession.json() as { user: { id: string } };
+    expect(session.user.id).toBe(account.userId);
+  });
+
+  it('creates a local mapping atomically on explicit test signup and allows retry after failure', async () => {
+    const email = 'atomic-retry@example.test';
+    setSignupEnabled(true);
+    const beforeUsers = await env.DB.prepare('SELECT count(*) AS count FROM app_users')
+      .first<{ count: number }>();
+    const beforeIdentities = await env.DB.prepare('SELECT count(*) AS count FROM auth_identities')
+      .first<{ count: number }>();
+    await env.DB.prepare(`
+      CREATE TRIGGER simulate_identity_failure
+      BEFORE INSERT ON auth_identities
+      BEGIN SELECT RAISE(ABORT, 'SIMULATED_IDENTITY_INSERT_FAILURE'); END
+    `).run();
+
+    const failed = await workerFetch('/sign-up/email', {
+      method: 'POST',
+      body: { name: 'Atomic Retry', email, password: 'local-synthetic-password-123' },
+    });
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    expect(await env.DB.prepare('SELECT id FROM user WHERE email = ?').bind(email).first()).toBeNull();
+    expect((await env.DB.prepare('SELECT count(*) AS count FROM app_users').first<{ count: number }>())?.count)
+      .toBe(beforeUsers?.count);
+    expect((await env.DB.prepare('SELECT count(*) AS count FROM auth_identities').first<{ count: number }>())?.count)
+      .toBe(beforeIdentities?.count);
+    await env.DB.prepare('DROP TRIGGER simulate_identity_failure').run();
+
+    const retry = await workerFetch('/sign-up/email', {
+      method: 'POST',
+      body: { name: 'Atomic Retry', email, password: 'local-synthetic-password-123' },
+    });
+    expect(retry.status).toBe(200);
+    const user = await env.DB.prepare('SELECT id FROM user WHERE email = ?').bind(email).first<{ id: string }>();
+    expect(user?.id).toBeTruthy();
+    const createdUser = await env.DB.prepare('SELECT emailVerified FROM user WHERE id = ?')
+      .bind(user!.id).first<{ emailVerified: number }>();
+    expect(createdUser?.emailVerified).toBe(0);
+    expect(await mappedIdentity(user!.id)).toEqual({
+      app_user_id: user!.id,
+      provider: 'better-auth',
+      provider_subject: user!.id,
+    });
+    const unverifiedSignin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email, password: 'local-synthetic-password-123' },
+    });
+    expect(unverifiedSignin.status).toBe(403);
+
+    const verificationEmail = capturedEmails.find((message) => message.kind === 'verification');
+    expect(verificationEmail?.to).toBe(email);
+    const verificationResponse = await worker.fetch(
+      new Request(verificationEmail!.url, { redirect: 'manual' }),
+    );
+    expect(verificationResponse.status).toBe(302);
+    const verifiedSignin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email, password: 'local-synthetic-password-123' },
+    });
+    expect(verifiedSignin.status).toBe(200);
+  });
+
+  it('rejects an existing identity linked to a different canonical account', async () => {
+    const conflictingId = 'synthetic-conflicting-user';
+    const ownerId = 'synthetic-existing-owner';
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO app_users (id, created_at, updated_at) VALUES (?, ?, ?)')
+      .bind(ownerId, now, now).run();
+    await env.DB.prepare(
+      'INSERT INTO auth_identities (id, app_user_id, provider, provider_subject, created_at) VALUES (?, ?, ?, ?, ?)',
+    ).bind('conflicting-identity', ownerId, 'better-auth', conflictingId, now).run();
+
+    let error: unknown;
+    try {
+      await env.DB.prepare(
+        'INSERT INTO user (id, name, email, emailVerified, image, createdAt, updatedAt) VALUES (?, ?, ?, 1, NULL, ?, ?)',
+      ).bind(conflictingId, 'Conflict', 'conflict@example.test', now, now).run();
+    } catch (caught) {
+      error = caught;
+    }
+    expect(String(error)).toContain('BETTER_AUTH_IDENTITY_CONFLICT');
+    expect(await env.DB.prepare('SELECT id FROM user WHERE id = ?').bind(conflictingId).first()).toBeNull();
+  });
+
+  it('serves only the existing MatMetrics JWT contract and no Keiko browser token route', async () => {
+    const account = await seedSyntheticAccount();
+    const signin = await workerFetch('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    });
+    const cookie = signin.headers.get('set-cookie')!.split(';', 1)[0]!;
+
+    const unauthorized = await workerFetch('/token');
+    expect(unauthorized.status).toBeGreaterThanOrEqual(400);
+    const tokenResponse = await workerFetch('/token', { cookie });
+    expect(tokenResponse.status).toBe(200);
+    const { token } = await tokenResponse.json() as { token: string };
+    const jwksResponse = await workerFetch('/jwks');
+    const jwks = await jwksResponse.json() as { keys: JsonWebKey[] };
+    const verified = await jwtVerify(token, createLocalJWKSet(jwks), {
+      algorithms: ['EdDSA'],
+      issuer: env.AUTH_ISSUER,
+      audience: 'matmetrics-api',
+    });
+    expect(verified.payload.sub).toBe(account.userId);
+    expect(verified.payload.appUserId).toBe(account.userId);
+    expect(verified.payload.exp! - verified.payload.iat!).toBe(900);
+
+    const keikoEndpoint = await workerFetch('/__internal/keiko-token', {
+      method: 'POST',
+      cookie,
+      body: { expectedUserId: account.userId, scopes: ['sessions:read'] },
+    });
+    expect(keikoEndpoint.status).toBe(404);
+    expect(await keikoEndpoint.text()).not.toContain('"token"');
+  });
+});
