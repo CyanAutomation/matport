@@ -62,4 +62,16 @@ export function createWorker(
   };
 }
 
-export default createWorker(env, createFakeEmailAdapter()) as ExportedHandler<Env>;
+export function createLocalOnlyWorker(environment: AuthEnvironment) {
+  if (
+    environment.ENVIRONMENT !== 'development' ||
+    environment.AUTH_EMAIL_MODE !== 'local-fake'
+  ) {
+    throw new Error(
+      'The fake email adapter is restricted to local development; configure a real email adapter before deployment',
+    );
+  }
+  return createWorker(environment, createFakeEmailAdapter());
+}
+
+export default createLocalOnlyWorker(env as AuthEnvironment) as ExportedHandler<Env>;

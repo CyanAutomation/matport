@@ -9,6 +9,7 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_ISSUER: string;
   AUTH_AUDIENCE: string;
   AUTH_SIGNUP_ENABLED: string;
+  AUTH_EMAIL_MODE?: string;
   ENVIRONMENT: string;
 };
 
@@ -97,8 +98,8 @@ export function createAuth(
     },
     emailAndPassword: {
       enabled: true,
-      // The Worker applies the default-closed registration switch per request.
-      disableSignUp: false,
+      // Keep Better Auth's own gate aligned with the Worker's per-request guard.
+      disableSignUp: environment.AUTH_SIGNUP_ENABLED !== 'true',
       requireEmailVerification: true,
       autoSignIn: false,
       resetPasswordTokenExpiresIn: 60 * 60,

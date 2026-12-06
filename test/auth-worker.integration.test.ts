@@ -2,17 +2,30 @@ import { env } from 'cloudflare:workers';
 import { hashPassword } from 'better-auth/crypto';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createWorker, type AuthEmailMessage } from '../src/index';
+import { createAuth, type AuthEnvironment } from '../src/auth';
+import {
+  createLocalOnlyWorker,
+  createWorker,
+  type AuthEmailMessage,
+} from '../src/index';
 
 const capturedEmails: AuthEmailMessage[] = [];
-const worker = createWorker(env, {
-  async send(message) {
+const emailAdapter = {
+  async send(message: AuthEmailMessage) {
     capturedEmails.push(message);
   },
-});
+};
+
+let worker = createWorker(
+  { ...env, AUTH_SIGNUP_ENABLED: 'false' } as AuthEnvironment,
+  emailAdapter,
+);
 
 function setSignupEnabled(enabled: boolean) {
-  Object.assign(env, { AUTH_SIGNUP_ENABLED: enabled ? 'true' : 'false' });
+  worker = createWorker(
+    { ...env, AUTH_SIGNUP_ENABLED: enabled ? 'true' : 'false' } as AuthEnvironment,
+    emailAdapter,
+  );
 }
 
 function request(
@@ -75,6 +88,39 @@ describe('MatPort local auth Worker', () => {
   beforeEach(() => {
     capturedEmails.length = 0;
     setSignupEnabled(false);
+  });
+
+  it('refuses to install the fake email adapter outside explicitly local development', () => {
+    const localEnvironment = {
+      ...env,
+      AUTH_EMAIL_MODE: 'local-fake',
+    } as AuthEnvironment;
+    expect(() => createLocalOnlyWorker({
+      ...localEnvironment,
+      ENVIRONMENT: 'production',
+    })).toThrow(/local development/i);
+    expect(() => createLocalOnlyWorker({
+      ...localEnvironment,
+      AUTH_EMAIL_MODE: '',
+    })).toThrow(/local development/i);
+  });
+
+  it('keeps Better Auth signup disabled when the Worker signup flag is closed', async () => {
+    const auth = createAuth(
+      { ...env, AUTH_SIGNUP_ENABLED: 'false' } as AuthEnvironment,
+      emailAdapter,
+    );
+    const response = await auth.handler(request('/sign-up/email', {
+      method: 'POST',
+      body: {
+        name: 'Framework Gate User',
+        email: 'framework-gate@example.test',
+        password: 'local-synthetic-password-123',
+      },
+    }));
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(await env.DB.prepare('SELECT id FROM user WHERE email = ?')
+      .bind('framework-gate@example.test').first()).toBeNull();
   });
 
   it('keeps registration closed by default and rejects cross-origin writes', async () => {

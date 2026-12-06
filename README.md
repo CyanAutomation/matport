@@ -22,7 +22,7 @@ npm run seed:local
 npm run dev
 ```
 
-The Worker listens at `http://localhost:9002`. `setup:local` creates an ignored `.dev.vars` containing a new random local Better Auth secret. `seed:local` inserts one synthetic verified user:
+The Worker listens at `http://localhost:9002`. `setup:local` creates an ignored `.dev.vars` containing a new random local Better Auth secret and explicitly enables the fake email adapter only for local development. The default Worker refuses to start outside development unless a real email adapter is configured. `seed:local` inserts one synthetic verified user:
 
 - Email: `synthetic-existing-user@example.test`
 - Password: `local-synthetic-password-123`
@@ -44,7 +44,7 @@ npm test
 ## What this slice proves
 
 - A seeded synthetic account can sign in, resolve its Better Auth session, recover through verified-email password reset, and sign in again with the same canonical user ID. Recovery revokes the prior session.
-- Write requests require the exact configured `Origin` and `Sec-Fetch-Site: same-origin`. Authentication origins are exact HTTPS origins, with localhost HTTP allowed only in development. Cookies are host-only; the session cookie has no `Domain` attribute.
+- Browser/PWA write requests require the exact configured `Origin` and `Sec-Fetch-Site: same-origin`. Authentication origins are exact HTTPS origins, with localhost HTTP allowed only in development. Cookies are host-only; the session cookie has no `Domain` attribute. This slice does not define a separate native or server-to-server authentication contract.
 - New accounts remain closed by default. Under explicit test configuration, email verification is required before sign-in.
 - MatMetrics' existing standard JWT contract is pinned with test keys and local issuer `http://localhost:9002`: EdDSA, audience `matmetrics-api`, `sub` equal to the Better Auth user ID and `appUserId`, and a 15-minute lifetime. The Worker retains the current Better Auth `/token` and `/jwks` contract.
 - Keiko's consumer contract is tested separately with test-generated tokens: audience `keiko-dojo-api`, same subject and `appUserId`, a maximum five-minute lifetime, and required scopes. Tests reject bad signatures, issuer/audience mismatches, expired tokens, and identity or scope mismatches. No Keiko token endpoint or browser-visible service token is implemented.

@@ -14,6 +14,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           BETTER_AUTH_SECRET: testSecret,
+          AUTH_EMAIL_MODE: 'local-fake',
           TEST_MIGRATIONS: await readD1Migrations(path.join(root, 'migrations')),
           TEST_IDENTITY_MIGRATIONS: await readD1Migrations(
             path.join(root, 'test/fixtures/migrations'),
