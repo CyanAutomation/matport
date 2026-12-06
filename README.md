@@ -22,7 +22,7 @@ npm run seed:local
 npm run dev
 ```
 
-The Worker listens at `http://localhost:9002`. `setup:local` creates an ignored `.dev.vars` containing a new random local Better Auth secret and explicitly enables the fake email adapter only for local development. The default Worker refuses to start outside development unless a real email adapter is configured. `seed:local` inserts one synthetic verified user:
+The Worker listens at `http://localhost:9002`. `setup:local` creates an ignored `.dev.vars` containing a new random local Better Auth secret. The `dev` command supplies the fake email adapter mode only to local Wrangler dev; that marker is not part of `wrangler.jsonc` or deployment configuration. The default Worker refuses to start unless it receives that local-only marker in development. `seed:local` inserts one synthetic verified user:
 
 - Email: `synthetic-existing-user@example.test`
 - Password: `local-synthetic-password-123`

@@ -21,6 +21,6 @@
     },
   ],
   "secrets": {
-    "required": ["BETTER_AUTH_SECRET", "AUTH_EMAIL_MODE"],
+    "required": ["BETTER_AUTH_SECRET"],
   },
 }
