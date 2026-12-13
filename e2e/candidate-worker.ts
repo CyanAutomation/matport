@@ -31,6 +31,12 @@ export default {
       return Response.json({ rejectedOutbound });
     }
     if (url.pathname === '/__test/seed' && request.method === 'POST') {
+      if (
+        typeof env.TEST_SEED_TOKEN !== 'string' ||
+        request.headers.get('Authorization') !== `Bearer ${env.TEST_SEED_TOKEN}`
+      ) {
+        return new Response(null, { status: 401 });
+      }
       const body = await request.json() as { user: Record<string, unknown>; passkey: Record<string, unknown> };
       const u = body.user;
       const p = body.passkey;

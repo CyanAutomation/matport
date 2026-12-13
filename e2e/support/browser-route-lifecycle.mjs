@@ -17,7 +17,12 @@ export function createBrowserRouteLifecycle(context, localProxyFailures) {
         if (!expectedPageClose) {
           const request = route.request();
           const path = new URL(request.url()).pathname.replace(/(\/api\/auth\/reset-password\/)[^/]+/, '$1[redacted]');
-          localProxyFailures.push(`${request.method()} ${path}`);
+          const failure = error?.message === 'Cannot preserve same-origin fetch metadata'
+            ? 'metadata-origin-check-failed'
+            : error?.name === 'TargetClosedError'
+              ? 'target-closed'
+              : 'unexpected-proxy-error';
+          localProxyFailures.push(`${request.method()} ${path} (${failure})`);
         }
         await route.abort('failed').catch(() => {});
       }

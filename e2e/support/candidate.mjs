@@ -21,7 +21,12 @@ async function port() {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const address = server.address();
-      server.close(() => resolve(address.port));
+      if (!address || typeof address === 'string') {
+        server.close();
+        reject(new Error('Could not allocate a local candidate port'));
+        return;
+      }
+      server.close(error => error ? reject(error) : resolve(address.port));
     });
   });
 }
@@ -42,6 +47,7 @@ export async function startCandidate(fixture) {
   const config = path.join(dir, 'wrangler.json');
   const state = path.join(dir, 'state');
   const name = 'matport-handoff-fixture';
+  const seedToken = randomBytes(32).toString('base64url');
   const wrangler = path.join(root, 'node_modules/.bin/wrangler');
   await run(path.join(root, 'node_modules/.bin/esbuild'), [
     path.join(root, 'e2e/candidate-worker.ts'), '--bundle', '--platform=browser', '--format=esm',
@@ -51,7 +57,8 @@ export async function startCandidate(fixture) {
     name, main: bundle, compatibility_date: '2026-12-05', compatibility_flags: ['nodejs_compat'],
     vars: { ENVIRONMENT: 'development', AUTH_EMAIL_MODE: 'local-fake', AUTH_PUBLIC_URL: fixture.appOrigin,
       AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId, AUTH_ISSUER: fixture.appOrigin,
-      AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl },
+      AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl,
+      TEST_SEED_TOKEN: seedToken },
     d1_databases: [{ binding: 'DB', database_name: name, database_id: '00000000-0000-0000-0000-000000000002', migrations_dir: path.join(root, 'migrations') }],
   }));
   await writeFile(path.join(dir, '.dev.vars'), `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });
@@ -95,7 +102,13 @@ export async function startCandidate(fixture) {
       assert.ok(found && found.user.id === accountId && found.user.emailVerified === 1);
       assert.ok(found.identity?.app_user_id === accountId && found.identity.provider_subject === accountId, 'MatMetrics canonical identity matches the auth user');
       assert.equal(found.passkeys.length, 1, 'only the synthetic public passkey record is handed off');
-      const response = await fetch(`${localUrl}/__test/seed`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: found.user, passkey: found.passkeys[0] }) });
+      const seedUrl = `${localUrl}/__test/seed`;
+      const payload = JSON.stringify({ user: found.user, passkey: found.passkeys[0] });
+      const unauthenticated = await fetch(seedUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload });
+      assert.equal(unauthenticated.status, 401, 'candidate seed endpoint rejects requests without its secret');
+      const invalidToken = await fetch(seedUrl, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer invalid' }, body: payload });
+      assert.equal(invalidToken.status, 401, 'candidate seed endpoint rejects an invalid secret');
+      const response = await fetch(seedUrl, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${seedToken}` }, body: payload });
       assert.equal(response.status, 204, 'candidate seeded with the same synthetic identity and public credential');
     },
     async stop() {

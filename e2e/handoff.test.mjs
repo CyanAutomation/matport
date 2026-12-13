@@ -82,9 +82,15 @@ async function createBrowserSession() {
     // Chromium attaches Fetch Metadata after Playwright's interception point.
     // Reconstruct it only for a request whose initiating frame and Origin are
     // both the exact fixture origin. The Worker still checks the header.
-    if (useCandidate && target === candidate.localUrl && route.request().method() === 'POST' && !headers['sec-fetch-site']) {
+    const candidateSameOriginAuthRequest = useCandidate && target === candidate.localUrl &&
+      (route.request().method() === 'POST' || requestUrl.pathname === '/api/auth/passkey/list-user-passkeys');
+    if (candidateSameOriginAuthRequest && !headers['sec-fetch-site']) {
       const frameOrigin = new URL(route.request().frame().url()).origin;
-      if (frameOrigin !== APP_ORIGIN || headers.origin !== APP_ORIGIN) {
+      if (
+        frameOrigin !== APP_ORIGIN ||
+        (headers.origin !== undefined && headers.origin !== APP_ORIGIN) ||
+        (route.request().method() === 'POST' && headers.origin !== APP_ORIGIN)
+      ) {
         throw new Error('Cannot preserve same-origin fetch metadata');
       }
       headers['sec-fetch-site'] = 'same-origin';

@@ -43,6 +43,19 @@ export function createWorker(
         }
       }
 
+      if (
+        request.method === 'GET' &&
+        url.pathname === '/api/auth/passkey/list-user-passkeys' &&
+        (request.headers.get('Sec-Fetch-Site') !== 'same-origin' ||
+          (request.headers.has('Origin') &&
+            !trustedOrigins.includes(request.headers.get('Origin')!)))
+      ) {
+        return Response.json(
+          { code: 'CSRF_REJECTED', message: 'Request origin is not allowed' },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
+
       // This slice proves authentication of an existing credential only.
       // MatMetrics has separate enrollment and last-passkey deletion policies.
       const allowedPasskeyRequest =
