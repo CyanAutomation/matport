@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import { passkey } from '@better-auth/passkey';
 import { jwt } from 'better-auth/plugins';
 import type { AuthEmailAdapter } from './email';
 import { isSafeAuthEmailUrl } from './email';
@@ -6,6 +7,7 @@ import { isSafeAuthEmailUrl } from './email';
 export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_PUBLIC_URL: string;
   AUTH_FRONTEND_ORIGIN: string;
+  AUTH_RP_ID: string;
   AUTH_ISSUER: string;
   AUTH_AUDIENCE: string;
   AUTH_SIGNUP_ENABLED: string;
@@ -16,6 +18,7 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
 export type AuthOriginConfiguration = {
   publicUrl: string;
   trustedOrigins: string[];
+  rpId: string;
 };
 
 function isLocalHttp(url: URL): boolean {
@@ -54,7 +57,7 @@ function parseExactOrigin(value: string, environment: string): URL {
 export function getAuthOriginConfiguration(
   environment: Pick<
     AuthEnvironment,
-    'AUTH_PUBLIC_URL' | 'AUTH_FRONTEND_ORIGIN' | 'ENVIRONMENT'
+    'AUTH_PUBLIC_URL' | 'AUTH_FRONTEND_ORIGIN' | 'AUTH_RP_ID' | 'ENVIRONMENT'
   >,
 ): AuthOriginConfiguration {
   if (
@@ -65,17 +68,25 @@ export function getAuthOriginConfiguration(
   }
   const publicUrlValue = environment.AUTH_PUBLIC_URL?.trim();
   const frontendOriginValue = environment.AUTH_FRONTEND_ORIGIN?.trim();
-  if (!publicUrlValue || !frontendOriginValue) {
-    throw new Error('Auth public URL and frontend origin are required');
+  const rpId = environment.AUTH_RP_ID?.trim().toLowerCase();
+  if (!publicUrlValue || !frontendOriginValue || !rpId) {
+    throw new Error('Auth public URL, frontend origin and RP ID are required');
   }
   const publicUrl = parseExactOrigin(publicUrlValue, environment.ENVIRONMENT);
   const frontendOrigin = parseExactOrigin(
     frontendOriginValue,
     environment.ENVIRONMENT,
   );
+  if (!/^(?:localhost|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,})$/.test(rpId)) {
+    throw new Error('Passkey RP ID must be a valid exact domain name');
+  }
+  if (frontendOrigin.hostname !== rpId && !frontendOrigin.hostname.endsWith(`.${rpId}`)) {
+    throw new Error('Frontend origin is outside the configured passkey RP ID');
+  }
   return {
     publicUrl: publicUrl.origin,
     trustedOrigins: [frontendOrigin.origin],
+    rpId,
   };
 }
 
@@ -124,6 +135,7 @@ export function createAuth(
       },
     },
     plugins: [
+      passkey({ rpName: 'MatPort', rpID: origins.rpId, origin: origins.trustedOrigins }),
       jwt({
         jwt: {
           issuer: environment.AUTH_ISSUER,

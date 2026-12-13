@@ -123,6 +123,14 @@ describe('MatPort local auth Worker', () => {
       .bind('framework-gate@example.test').first()).toBeNull();
   });
 
+  it('keeps passkey enrollment and deletion out of this continuity slice', async () => {
+    expect((await workerFetch('/passkey/generate-register-options')).status).toBe(403);
+    expect((await workerFetch('/passkey/verify-registration', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/delete-passkey', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/update-passkey', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/verify-registration/', { method: 'POST', body: {} })).status).toBe(403);
+  });
+
   it('keeps registration closed by default and rejects cross-origin writes', async () => {
     const signup = await workerFetch('/sign-up/email', {
       method: 'POST',
@@ -145,6 +153,19 @@ describe('MatPort local auth Worker', () => {
       },
     });
     expect(crossOrigin.status).toBe(403);
+
+    const lookalikeOrigin = await workerFetch('/passkey/verify-authentication', {
+      method: 'POST',
+      origin: 'http://localhost:9002.evil.test',
+      body: {},
+    });
+    expect(lookalikeOrigin.status).toBe(403);
+    const wrongFetchSite = await workerFetch('/passkey/verify-authentication', {
+      method: 'POST',
+      fetchSite: 'cross-site',
+      body: {},
+    });
+    expect(wrongFetchSite.status).toBe(403);
 
     const missingOrigin = await workerFetch('/sign-up/email', {
       method: 'POST',

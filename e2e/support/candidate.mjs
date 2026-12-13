@@ -1,0 +1,106 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { readdir, writeFile } from 'node:fs/promises';
+import net from 'node:net';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
+import { randomBytes } from 'node:crypto';
+
+const root = path.resolve(import.meta.dirname, '../..');
+async function run(command, args) {
+  await new Promise((resolve, reject) => {
+    const child = spawn(command, args, { cwd: root, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+    child.once('error', () => reject(new Error('Could not start local candidate setup')));
+    child.once('exit', code => code === 0 ? resolve() : reject(new Error('Local candidate setup failed')));
+  });
+}
+async function port() {
+  return await new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      server.close(() => resolve(address.port));
+    });
+  });
+}
+async function sqliteFiles(dir) {
+  const result = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...await sqliteFiles(file));
+    else if (entry.name.endsWith('.sqlite')) result.push(file);
+  }
+  return result;
+}
+
+export async function startCandidate(fixture) {
+  const dir = path.join(fixture.tempDir, 'matport');
+  await import('node:fs/promises').then(fs => fs.mkdir(dir));
+  const bundle = path.join(dir, 'worker.mjs');
+  const config = path.join(dir, 'wrangler.json');
+  const state = path.join(dir, 'state');
+  const name = 'matport-handoff-fixture';
+  const wrangler = path.join(root, 'node_modules/.bin/wrangler');
+  await run(path.join(root, 'node_modules/.bin/esbuild'), [
+    path.join(root, 'e2e/candidate-worker.ts'), '--bundle', '--platform=browser', '--format=esm',
+    '--target=es2022', '--conditions=workerd,worker,browser', '--external:cloudflare:workers', '--external:node:*', `--outfile=${bundle}`,
+  ]);
+  await writeFile(config, JSON.stringify({
+    name, main: bundle, compatibility_date: '2026-12-05', compatibility_flags: ['nodejs_compat'],
+    vars: { ENVIRONMENT: 'development', AUTH_EMAIL_MODE: 'local-fake', AUTH_PUBLIC_URL: fixture.appOrigin,
+      AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId, AUTH_ISSUER: fixture.appOrigin,
+      AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl },
+    d1_databases: [{ binding: 'DB', database_name: name, database_id: '00000000-0000-0000-0000-000000000002', migrations_dir: path.join(root, 'migrations') }],
+  }));
+  await writeFile(path.join(dir, '.dev.vars'), `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });
+  const args = ['--config', config, '--persist-to', state];
+  await run(wrangler, ['d1', 'migrations', 'apply', name, '--local', ...args]);
+  const localUrl = `http://127.0.0.1:${await port()}`;
+  const child = spawn(wrangler, ['dev', '--local', '--ip', '127.0.0.1', '--port', new URL(localUrl).port, ...args], {
+    cwd: dir, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  let exited = false;
+  child.once('exit', () => { exited = true; });
+  try {
+    const deadline = Date.now() + 90_000;
+    while (Date.now() < deadline) {
+      if (exited) throw new Error('Local MatPort stopped before readiness');
+      try { if ((await fetch(`${localUrl}/healthz`)).ok) break; } catch {}
+      await delay(200);
+    }
+    if (Date.now() >= deadline) throw new Error('Local MatPort did not become ready');
+  } catch (error) {
+    if (!exited) child.kill('SIGKILL');
+    throw error;
+  }
+  return {
+    localUrl,
+    async seed(email, accountId) {
+      const files = await sqliteFiles(fixture.stateDir);
+      let found;
+      for (const file of files) {
+        const db = new DatabaseSync(file, { readOnly: true });
+        try {
+          const table = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='passkey'").get();
+          if (table) {
+            const user = db.prepare('SELECT id,name,email,emailVerified,image,createdAt,updatedAt FROM user WHERE email = ?').get(email);
+            const passkeys = db.prepare('SELECT id,name,publicKey,userId,credentialID,counter,deviceType,backedUp,transports,createdAt,aaguid FROM passkey WHERE userId = ?').all(accountId);
+            const identity = db.prepare("SELECT app_user_id, provider_subject FROM auth_identities WHERE provider = 'better-auth' AND provider_subject = ?").get(accountId);
+            if (user) found = { user, passkeys, identity };
+          }
+        } finally { db.close(); }
+      }
+      assert.ok(found && found.user.id === accountId && found.user.emailVerified === 1);
+      assert.ok(found.identity?.app_user_id === accountId && found.identity.provider_subject === accountId, 'MatMetrics canonical identity matches the auth user');
+      assert.equal(found.passkeys.length, 1, 'only the synthetic public passkey record is handed off');
+      const response = await fetch(`${localUrl}/__test/seed`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: found.user, passkey: found.passkeys[0] }) });
+      assert.equal(response.status, 204, 'candidate seeded with the same synthetic identity and public credential');
+    },
+    async stop() {
+      if (!exited) { child.kill('SIGTERM'); await Promise.race([new Promise(resolve => child.once('exit', resolve)), delay(5_000)]); }
+      if (!exited) child.kill('SIGKILL');
+    },
+  };
+}

@@ -43,6 +43,21 @@ export function createWorker(
         }
       }
 
+      // This slice proves authentication of an existing credential only.
+      // MatMetrics has separate enrollment and last-passkey deletion policies.
+      const allowedPasskeyRequest =
+        (request.method === 'GET' && [
+          '/api/auth/passkey/generate-authenticate-options',
+          '/api/auth/passkey/list-user-passkeys',
+        ].includes(url.pathname)) ||
+        (request.method === 'POST' && url.pathname === '/api/auth/passkey/verify-authentication');
+      if (url.pathname.startsWith('/api/auth/passkey/') && !allowedPasskeyRequest) {
+        return Response.json(
+          { code: 'PASSKEY_MANAGEMENT_DISABLED', message: 'Passkey management is not available' },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
+
       if (
         request.method === 'POST' &&
         url.pathname === '/api/auth/sign-up/email' &&
