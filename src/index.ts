@@ -44,6 +44,34 @@ export function createWorker(
       }
 
       if (
+        request.method === 'GET' &&
+        url.pathname === '/api/auth/passkey/list-user-passkeys' &&
+        (request.headers.get('Sec-Fetch-Site') !== 'same-origin' ||
+          (request.headers.has('Origin') &&
+            !trustedOrigins.includes(request.headers.get('Origin')!)))
+      ) {
+        return Response.json(
+          { code: 'CSRF_REJECTED', message: 'Request origin is not allowed' },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      // This slice proves authentication of an existing credential only.
+      // MatMetrics has separate enrollment and last-passkey deletion policies.
+      const allowedPasskeyRequest =
+        (request.method === 'GET' && [
+          '/api/auth/passkey/generate-authenticate-options',
+          '/api/auth/passkey/list-user-passkeys',
+        ].includes(url.pathname)) ||
+        (request.method === 'POST' && url.pathname === '/api/auth/passkey/verify-authentication');
+      if (url.pathname.startsWith('/api/auth/passkey/') && !allowedPasskeyRequest) {
+        return Response.json(
+          { code: 'PASSKEY_MANAGEMENT_DISABLED', message: 'Passkey management is not available' },
+          { status: 403, headers: NO_STORE_HEADERS },
+        );
+      }
+
+      if (
         request.method === 'POST' &&
         url.pathname === '/api/auth/sign-up/email' &&
         environment.AUTH_SIGNUP_ENABLED !== 'true'

@@ -9,6 +9,7 @@ beforeEach(async () => {
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
   await applyD1Migrations(env.DB, env.TEST_IDENTITY_MIGRATIONS);
   await env.DB.prepare('DELETE FROM session').run();
+  await env.DB.prepare('DELETE FROM passkey').run();
   await env.DB.prepare('DELETE FROM account').run();
   await env.DB.prepare('DELETE FROM verification').run();
   await env.DB.prepare('DELETE FROM user').run();

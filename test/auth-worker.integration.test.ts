@@ -35,7 +35,7 @@ function request(
     body?: unknown;
     cookie?: string;
     origin?: string | null;
-    fetchSite?: string;
+    fetchSite?: string | null;
     redirect?: RequestRedirect;
   } = {},
 ): Request {
@@ -43,7 +43,9 @@ function request(
   if (options.origin !== null) {
     headers.set('Origin', options.origin ?? env.AUTH_FRONTEND_ORIGIN);
   }
-  headers.set('Sec-Fetch-Site', options.fetchSite ?? 'same-origin');
+  if (options.fetchSite !== null) {
+    headers.set('Sec-Fetch-Site', options.fetchSite ?? 'same-origin');
+  }
   if (options.cookie) headers.set('Cookie', options.cookie);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   const pathname = path.startsWith('/__internal/') ? path : `/api/auth${path}`;
@@ -123,6 +125,25 @@ describe('MatPort local auth Worker', () => {
       .bind('framework-gate@example.test').first()).toBeNull();
   });
 
+  it('keeps passkey enrollment and deletion out of this continuity slice', async () => {
+    expect((await workerFetch('/passkey/generate-register-options')).status).toBe(403);
+    expect((await workerFetch('/passkey/verify-registration', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/delete-passkey', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/update-passkey', { method: 'POST', body: {} })).status).toBe(403);
+    expect((await workerFetch('/passkey/verify-registration/', { method: 'POST', body: {} })).status).toBe(403);
+  });
+
+  it('requires same-origin fetch metadata for passkey inventory reads', async () => {
+    expect((await workerFetch('/passkey/list-user-passkeys', { fetchSite: 'cross-site' })).status).toBe(403);
+    expect((await workerFetch('/passkey/list-user-passkeys', {
+      origin: 'https://attacker.example',
+    })).status).toBe(403);
+    expect((await workerFetch('/passkey/list-user-passkeys', {
+      fetchSite: null,
+    })).status).toBe(403);
+    expect((await workerFetch('/passkey/list-user-passkeys')).status).not.toBe(403);
+  });
+
   it('keeps registration closed by default and rejects cross-origin writes', async () => {
     const signup = await workerFetch('/sign-up/email', {
       method: 'POST',
@@ -145,6 +166,19 @@ describe('MatPort local auth Worker', () => {
       },
     });
     expect(crossOrigin.status).toBe(403);
+
+    const lookalikeOrigin = await workerFetch('/passkey/verify-authentication', {
+      method: 'POST',
+      origin: 'http://localhost:9002.evil.test',
+      body: {},
+    });
+    expect(lookalikeOrigin.status).toBe(403);
+    const wrongFetchSite = await workerFetch('/passkey/verify-authentication', {
+      method: 'POST',
+      fetchSite: 'cross-site',
+      body: {},
+    });
+    expect(wrongFetchSite.status).toBe(403);
 
     const missingOrigin = await workerFetch('/sign-up/email', {
       method: 'POST',

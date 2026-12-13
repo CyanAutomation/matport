@@ -5,14 +5,15 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
-
 jobs:
   local-auth:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -24,3 +25,32 @@ jobs:
       - run: npm run typecheck
       - run: npm run db:migrate:local
       - run: npm test
+
+  passkey-handoff:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: CyanAutomation/matmetrics
+          ref: 023efd33d107c572bc7d932a22c201d76e8e381d
+          path: matmetrics-source
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: npm ci
+      - run: npm ci
+        working-directory: matmetrics-source
+      - run: npm ci
+        working-directory: matmetrics-source/workers/matmetrics-auth
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:auth:browser
+        working-directory: matmetrics-source
+      - run: npm run test:passkey-handoff
+        env:
+          MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source

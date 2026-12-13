@@ -8,6 +8,7 @@
     "ENVIRONMENT": "development",
     "AUTH_PUBLIC_URL": "http://localhost:9002",
     "AUTH_FRONTEND_ORIGIN": "http://localhost:9002",
+    "AUTH_RP_ID": "localhost",
     "AUTH_ISSUER": "http://localhost:9002",
     "AUTH_AUDIENCE": "matmetrics-api",
     "AUTH_SIGNUP_ENABLED": "false",
