@@ -18,8 +18,8 @@
     "seed:local": "node scripts/seed-local.mjs"
   },
   "dependencies": {
-    "better-auth": "1.7.28",
-    "jose": "6.2.19"
+    "better-auth": "1.7.29",
+    "jose": "6.3.0"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
