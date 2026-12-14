@@ -353,6 +353,92 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   assert.ok(!(await oldSession.json())?.user?.id, 'sign-out revokes the prior server session');
   await passkeySignIn(setup.page);
 
+  const secondCredential = await createBrowserSession();
+  await goToApp(secondCredential.page);
+  const ownerCookies = await setup.context.cookies(APP_ORIGIN);
+  assert.ok(ownerCookies.some(cookie => cookie.name.endsWith('better-auth.session_token')));
+  await secondCredential.context.addCookies(ownerCookies);
+  await secondCredential.page.reload({ waitUntil: 'domcontentloaded' });
+  assertSameAccount(
+    await waitForSession(secondCredential.page),
+    accountId,
+    'the authenticated owner session is scoped to the migrated canonical account',
+  );
+
+  await openSignInMethods(secondCredential.page);
+  const secondMethods = secondCredential.page.getByRole('dialog', { name: 'Sign-in methods' });
+  await secondMethods.getByLabel('Name for the new passkey').fill('MatPort spare passkey');
+  await secondMethods.getByRole('button', { name: 'Add', exact: true }).click();
+  await secondMethods.getByText('MatPort spare passkey', { exact: true }).waitFor({ state: 'visible' });
+  assert.ok(fixture.metrics.registrationRpIds.every(id => id === RP_ID));
+
+  await setup.context.clearCookies();
+  await secondCredential.context.clearCookies();
+  await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
+  assertSameAccount(
+    await passkeySignIn(setup.page),
+    accountId,
+    'the original credential signs in independently under the canonical identity',
+  );
+  await signOutAndAssertInvalidated(setup.page);
+  await secondCredential.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
+  assertSameAccount(
+    await passkeySignIn(secondCredential.page),
+    accountId,
+    'the newly enrolled credential signs in independently under the canonical identity',
+  );
+
+  const credentialInventory = await secondCredential.page.evaluate(async () => {
+    const response = await fetch('/api/auth/passkey/list-user-passkeys', { cache: 'no-store' });
+    return { status: response.status, passkeys: await response.json() };
+  });
+  assert.equal(credentialInventory.status, 200);
+  assert.equal(credentialInventory.passkeys.length, 2);
+  const spareCredential = credentialInventory.passkeys.find(
+    passkey => passkey.name === 'MatPort spare passkey',
+  );
+  const originalCredential = credentialInventory.passkeys.find(
+    passkey => passkey.name === 'Synthetic passkey',
+  );
+  assert.ok(spareCredential?.id);
+  assert.ok(originalCredential?.id);
+
+  const spareDeletion = await secondCredential.page.evaluate(async id => {
+    const response = await fetch('/api/auth/passkey/delete-passkey', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, spareCredential.id);
+  assert.equal(spareDeletion.status, 200);
+  assert.deepEqual(spareDeletion.body, { status: true });
+
+  const finalDeletion = await secondCredential.page.evaluate(async id => {
+    const response = await fetch('/api/auth/passkey/delete-passkey', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    return { status: response.status, body: await response.json() };
+  }, originalCredential.id);
+  assert.equal(finalDeletion.status, 409);
+  assert.equal(finalDeletion.body.code, 'LAST_PASSKEY_REQUIRED');
+  const remainingCredentials = await secondCredential.page.evaluate(async () => {
+    const response = await fetch('/api/auth/passkey/list-user-passkeys', { cache: 'no-store' });
+    return response.json();
+  });
+  assert.equal(remainingCredentials.length, 1);
+  assert.equal(remainingCredentials[0].id, originalCredential.id);
+  await signOutAndAssertInvalidated(secondCredential.page);
+
+  await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
+  assertSameAccount(
+    await passkeySignIn(setup.page),
+    accountId,
+    'the remaining original credential still signs in after spare-key removal',
+  );
+
   const emailCount = fixture.inbox.messages.length;
   await openSignInMethods(setup.page);
   await setup.page.getByRole('dialog', { name: 'Sign-in methods' }).getByRole('button', { name: 'Email password link', exact: true }).click();
@@ -375,6 +461,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   assert.equal(fixture.inbox.unexpectedRequests(), 0);
   assert.ok(fixture.metrics.adaptedFetchMetadata > 0, 'the local proxy recorded its Fetch Metadata adaptation');
   await recovery.close();
+  await secondCredential.close();
   await setup.close();
 });
 

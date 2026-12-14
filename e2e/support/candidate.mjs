@@ -58,7 +58,7 @@ export async function startCandidate(fixture) {
     vars: { ENVIRONMENT: 'development', AUTH_EMAIL_MODE: 'local-fake', AUTH_PUBLIC_URL: fixture.appOrigin,
       AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId, AUTH_ISSUER: fixture.appOrigin,
       AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl,
-      TEST_SEED_TOKEN: seedToken },
+      AUTH_PASSKEY_ENROLMENT_ENABLED: 'true', TEST_SEED_TOKEN: seedToken },
     d1_databases: [{ binding: 'DB', database_name: name, database_id: '00000000-0000-0000-0000-000000000002', migrations_dir: path.join(root, 'migrations') }],
   }));
   await writeFile(path.join(dir, '.dev.vars'), `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });

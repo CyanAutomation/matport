@@ -11,6 +11,7 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_ISSUER: string;
   AUTH_AUDIENCE: string;
   AUTH_SIGNUP_ENABLED: string;
+  AUTH_PASSKEY_ENROLMENT_ENABLED?: string;
   AUTH_EMAIL_MODE?: string;
   ENVIRONMENT: string;
 };
