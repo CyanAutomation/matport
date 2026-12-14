@@ -17,15 +17,36 @@ const emailAdapter = {
 };
 
 let worker = createWorker(
-  { ...env, AUTH_SIGNUP_ENABLED: 'false' } as AuthEnvironment,
+  {
+    ...env,
+    AUTH_SIGNUP_ENABLED: 'false',
+    AUTH_PASSKEY_ENROLMENT_ENABLED: 'false',
+  } as AuthEnvironment,
   emailAdapter,
 );
 
-function setSignupEnabled(enabled: boolean) {
+let signupEnabled = false;
+let passkeyEnrolmentEnabled = false;
+
+function rebuildWorker() {
   worker = createWorker(
-    { ...env, AUTH_SIGNUP_ENABLED: enabled ? 'true' : 'false' } as AuthEnvironment,
+    {
+      ...env,
+      AUTH_SIGNUP_ENABLED: signupEnabled ? 'true' : 'false',
+      AUTH_PASSKEY_ENROLMENT_ENABLED: passkeyEnrolmentEnabled ? 'true' : 'false',
+    } as AuthEnvironment,
     emailAdapter,
   );
+}
+
+function setSignupEnabled(enabled: boolean) {
+  signupEnabled = enabled;
+  rebuildWorker();
+}
+
+function setPasskeyEnrolmentEnabled(enabled: boolean) {
+  passkeyEnrolmentEnabled = enabled;
+  rebuildWorker();
 }
 
 function request(
@@ -61,9 +82,10 @@ function workerFetch(path: string, options: Parameters<typeof request>[1] = {}) 
   return worker.fetch(request(path, options));
 }
 
-async function seedSyntheticAccount() {
-  const userId = 'matport-synthetic-existing-user';
-  const email = 'synthetic-existing-user@example.test';
+async function seedSyntheticAccount(
+  userId = 'matport-synthetic-existing-user',
+  email = 'synthetic-existing-user@example.test',
+) {
   const now = Date.now();
   const password = 'local-synthetic-password-123';
   const passwordHash = await hashPassword(password);
@@ -74,6 +96,28 @@ async function seedSyntheticAccount() {
     "INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, 'credential', ?, ?, ?, ?)",
   ).bind(`account-${userId}`, userId, userId, passwordHash, now, now).run();
   return { userId, email, password };
+}
+
+async function signIn(account: { email: string; password: string }) {
+  const response = await workerFetch('/sign-in/email', {
+    method: 'POST',
+    body: { email: account.email, password: account.password },
+  });
+  expect(response.status).toBe(200);
+  return response.headers.get('set-cookie')!.split(';', 1)[0]!;
+}
+
+async function seedPasskey(userId: string, id: string) {
+  await env.DB.prepare(
+    'INSERT INTO passkey (id, name, publicKey, userId, credentialID, counter, deviceType, backedUp, transports, createdAt, aaguid) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?, NULL)',
+  ).bind(id, id, 'AQID', userId, `credential-${id}`, 'singleDevice', 'internal', Date.now()).run();
+}
+
+async function passkeyCount(userId: string) {
+  const result = await env.DB.prepare(
+    'SELECT count(*) AS count FROM passkey WHERE userId = ?',
+  ).bind(userId).first<{ count: number }>();
+  return result?.count ?? 0;
 }
 
 async function mappedIdentity(userId: string) {
@@ -90,6 +134,7 @@ describe('MatPort local auth Worker', () => {
   beforeEach(() => {
     capturedEmails.length = 0;
     setSignupEnabled(false);
+    setPasskeyEnrolmentEnabled(false);
   });
 
   it('refuses to install the fake email adapter outside explicitly local development', () => {
@@ -125,12 +170,106 @@ describe('MatPort local auth Worker', () => {
       .bind('framework-gate@example.test').first()).toBeNull();
   });
 
-  it('keeps passkey enrollment and deletion out of this continuity slice', async () => {
-    expect((await workerFetch('/passkey/generate-register-options')).status).toBe(403);
-    expect((await workerFetch('/passkey/verify-registration', { method: 'POST', body: {} })).status).toBe(403);
-    expect((await workerFetch('/passkey/delete-passkey', { method: 'POST', body: {} })).status).toBe(403);
-    expect((await workerFetch('/passkey/update-passkey', { method: 'POST', body: {} })).status).toBe(403);
+  it('keeps passkey enrolment off by default and permits it only with explicit local opt-in', async () => {
+    const account = await seedSyntheticAccount();
+    const cookie = await signIn(account);
+    const disabled = await workerFetch('/passkey/generate-register-options', { cookie });
+    expect(disabled.status).toBe(503);
+    expect(await disabled.json()).toMatchObject({ code: 'PASSKEY_REGISTRATION_DISABLED' });
+
+    setPasskeyEnrolmentEnabled(true);
+    const options = await workerFetch('/passkey/generate-register-options', { cookie });
+    expect(options.status).toBe(200);
+    expect(await options.json()).toMatchObject({ rp: { id: env.AUTH_RP_ID } });
+
+    const unauthenticated = await workerFetch('/passkey/generate-register-options');
+    expect(unauthenticated.status).toBeGreaterThanOrEqual(400);
+    expect(unauthenticated.status).not.toBe(403);
+
+    expect((await workerFetch('/passkey/verify-registration', { method: 'POST', body: {} })).status)
+      .toBeGreaterThanOrEqual(400);
     expect((await workerFetch('/passkey/verify-registration/', { method: 'POST', body: {} })).status).toBe(403);
+  });
+
+  it('lets an authenticated owner remove a spare passkey, rejects foreign credentials, and protects the last one', async () => {
+    const owner = await seedSyntheticAccount();
+    const other = await seedSyntheticAccount('matport-other-owner', 'other-owner@example.test');
+    const cookie = await signIn(owner);
+    await seedPasskey(owner.userId, 'owner-key-one');
+    await seedPasskey(owner.userId, 'owner-key-two');
+    await seedPasskey(other.userId, 'other-owner-key');
+
+    const crossOrigin = await workerFetch('/passkey/delete-passkey', {
+      method: 'POST', cookie, origin: 'https://attacker.example',
+      body: { id: 'owner-key-one' },
+    });
+    expect(crossOrigin.status).toBe(403);
+    expect(await passkeyCount(owner.userId)).toBe(2);
+
+    const unauthenticated = await workerFetch('/passkey/delete-passkey', {
+      method: 'POST', body: { id: 'owner-key-one' },
+    });
+    expect(unauthenticated.status).toBeGreaterThanOrEqual(400);
+    expect(await passkeyCount(owner.userId)).toBe(2);
+
+    const listing = await workerFetch('/passkey/list-user-passkeys', { cookie });
+    expect(listing.status).toBe(200);
+    expect((await listing.json() as Array<{ id: string }>).map((passkey) => passkey.id).sort())
+      .toEqual(['owner-key-one', 'owner-key-two']);
+
+    const rename = await workerFetch('/passkey/update-passkey', {
+      method: 'POST', cookie, body: { id: 'owner-key-one', name: 'Phone' },
+    });
+    expect(rename.status).toBe(200);
+    const foreignRename = await workerFetch('/passkey/update-passkey', {
+      method: 'POST', cookie, body: { id: 'other-owner-key', name: 'Not yours' },
+    });
+    expect(foreignRename.status).toBeGreaterThanOrEqual(400);
+    const foreignKey = await env.DB.prepare('SELECT name FROM passkey WHERE id = ?')
+      .bind('other-owner-key').first<{ name: string }>();
+    expect(foreignKey?.name).toBe('other-owner-key');
+
+    const foreign = await workerFetch('/passkey/delete-passkey', {
+      method: 'POST', cookie, body: { id: 'other-owner-key' },
+    });
+    expect(foreign.status).toBeGreaterThanOrEqual(400);
+    expect(await passkeyCount(other.userId)).toBe(1);
+
+    const spare = await workerFetch('/passkey/delete-passkey', {
+      method: 'POST', cookie, body: { id: 'owner-key-one' },
+    });
+    expect(spare.status).toBe(200);
+    expect(await spare.json()).toEqual({ status: true });
+    expect(await passkeyCount(owner.userId)).toBe(1);
+
+    const last = await workerFetch('/passkey/delete-passkey', {
+      method: 'POST', cookie, body: { id: 'owner-key-two' },
+    });
+    expect(last.status).toBe(409);
+    expect(await last.json()).toMatchObject({ code: 'LAST_PASSKEY_REQUIRED' });
+    expect(await passkeyCount(owner.userId)).toBe(1);
+
+    const session = await workerFetch('/get-session', { cookie });
+    expect((await session.json() as { user: { id: string } }).user.id).toBe(owner.userId);
+  });
+
+  it('keeps at least one passkey when two deletions race', async () => {
+    const owner = await seedSyntheticAccount();
+    const cookie = await signIn(owner);
+    await seedPasskey(owner.userId, 'racing-key-one');
+    await seedPasskey(owner.userId, 'racing-key-two');
+
+    const responses = await Promise.all([
+      workerFetch('/passkey/delete-passkey', {
+        method: 'POST', cookie, body: { id: 'racing-key-one' },
+      }),
+      workerFetch('/passkey/delete-passkey', {
+        method: 'POST', cookie, body: { id: 'racing-key-two' },
+      }),
+    ]);
+    expect(responses.filter((response) => response.status === 200)).toHaveLength(1);
+    expect(responses.some((response) => response.status === 409)).toBe(true);
+    expect(await passkeyCount(owner.userId)).toBe(1);
   });
 
   it('requires same-origin fetch metadata for passkey inventory reads', async () => {
@@ -173,6 +312,12 @@ describe('MatPort local auth Worker', () => {
       body: {},
     });
     expect(lookalikeOrigin.status).toBe(403);
+    const crossOriginRegistration = await workerFetch('/passkey/verify-registration', {
+      method: 'POST',
+      origin: 'https://attacker.example',
+      body: {},
+    });
+    expect(crossOriginRegistration.status).toBe(403);
     const wrongFetchSite = await workerFetch('/passkey/verify-authentication', {
       method: 'POST',
       fetchSite: 'cross-site',
