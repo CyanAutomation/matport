@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "matport-auth-rehearsal",
+  "main": "rehearsal/worker.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ENVIRONMENT": "production",
+    "AUTH_PUBLIC_URL": "https://matmetrics-teal.vercel.app",
+    "AUTH_FRONTEND_ORIGIN": "https://matmetrics-teal.vercel.app",
+    "AUTH_RP_ID": "matmetrics-teal.vercel.app",
+    "AUTH_ISSUER": "https://matport-auth-rehearsal.invalid",
+    "AUTH_AUDIENCE": "matport-passkey-rehearsal",
+    "AUTH_SIGNUP_ENABLED": "false",
+    "AUTH_PASSKEY_ENROLMENT_ENABLED": "false"
+  },
+  "observability": {
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false }
+  },
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "matport-auth-rehearsal",
+      "database_id": "00000000-0000-0000-0000-000000000102",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
