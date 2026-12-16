@@ -73,7 +73,7 @@ Compatibility checklist extracted from those sources:
 - MatPort deliberately prefixes the local flag with `AUTH_` instead of reusing MatMetrics' `MATMETRICS_` name. The last-passkey response matches the pinned source, while a conditional D1 delete makes the credential-count check atomic against concurrent deletions.
 - Current source scope lists differ: MatMetrics' internal exchange allowlist includes `backups:restore`, while Keiko's verifier does not accept that as a substitute for `backups:write`. The existing Keiko backup routes require read/write scopes. Resolve this with the two consumer owners before any exchange connection.
 
-Before either consumer is connected, validate real authenticators and rehearse any credential migration separately. Also test the complete server-side Keiko exchange across MatMetrics and Keiko: origin and fetch metadata checks, single allowlisted cookie handling, fixed destination with redirect behavior, session/bearer identity equality, scope and lifetime enforcement, and proof that the resulting service token is never returned to browser code. The local passkey proof below does not establish either production path.
+The isolated iPhone fixture preparation is in progress in [the operator checklist](docs/real-device-passkey-rehearsal.md). Local fixture and transfer checks are prepared; the hosted rehearsal and hardware result remain pending. The live MatMetrics alias currently serves #1003 (`6d09783`), which keeps the route within Vercel's function budget. No test Worker, D1, Access policy, deployment or routing change has been made. Any hosted window needs separate approval. The current Playwright proof below does not establish hardware compatibility. Keep the Keiko exchange and MatTrakker integration as separate follow-up work. Also test the complete server-side Keiko exchange across MatMetrics and Keiko: origin and fetch metadata checks, single allowlisted cookie handling, fixed destination with redirect behavior, session/bearer identity equality, scope and lifetime enforcement, and proof that the resulting service token is never returned to browser code.
 
 ## Local passkey handoff proof
 
@@ -105,7 +105,7 @@ The candidate checks the same ID, host-only Secure/HttpOnly/SameSite cookie, ind
 
 ## Ownership and rollout boundary
 
-This branch does not deploy, change public origins, RP IDs or issuers, import real credentials/keys/sessions, add OIDC, migrate identity databases, or modify MatMetrics or MatTrakker. MatTrakker remains independent of the MatMetrics app and able to capture sessions offline. With local passkey coexistence and deletion policy covered, the next compatibility milestone is the server-side Keiko exchange and MatTrakker's independent integration, before any data-ownership or production-cutover rehearsal.
+This branch does not deploy, change public origins, RP IDs or issuers, import real credentials/keys/sessions, add OIDC, migrate identity databases, or modify MatMetrics or MatTrakker. MatTrakker remains independent of the MatMetrics app and able to capture sessions offline. The next compatibility milestone is the separately approved real-device passkey rehearsal. Keiko token exchange, MatTrakker integration, data ownership and production cutover remain separate work.
 
 ## References
 
