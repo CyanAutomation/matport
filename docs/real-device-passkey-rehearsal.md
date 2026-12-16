@@ -52,31 +52,32 @@ evidence.
 Complete this preflight only after separate authorization for the hosted
 rehearsal. Stop if any item is unresolved.
 
-1. Read-only deployment baseline checked 15 December 2026: the production
+1. Read-only deployment baseline rechecked 16 December 2026: the production
    alias `matmetrics-teal.vercel.app` serves READY deployment
    `dpl_7bzUCsNY1bapNqyw3nyUMXrxp5XZ`, MatMetrics commit
-   `6d09783a943bcbafb522953c670f3610c2313bdc` (#1003). Its previous READY
-   production deployment is `dpl_GtxVnRb81mvT3kePGiaCZD5UYzEh`, commit
-   `9273d9b49d240c5ce56aaf4204410d9db5228fad` (#997); retain it as the rollback
-   target. The #1002 production build failed Vercel's Hobby 12-function limit;
-   #1003 fixed that by dispatching through the existing `/api/[...path]`
-   handler. The custom production domain is not an isolated deployment, so
-   run only the single guarded rehearsal path below. Do not promote or change
-   routing during preparation.
+   `6d09783a943bcbafb522953c670f3610c2313bdc` (#1003). The rehearsal rollback
+   target is this exact pre-test #1003 deployment. #997
+   (`dpl_GtxVnRb81mvT3kePGiaCZD5UYzEh`, commit
+   `9273d9b49d240c5ce56aaf4204410d9db5228fad`) was the earlier READY deployment
+   before #1003 and is history only. Reconfirm the live alias and rollback
+   target before each approved window. The #1002 production build failed
+   Vercel's Hobby 12-function limit; #1003 fixed that by dispatching through
+   the existing `/api/[...path]` handler. The custom production domain is not
+   an isolated deployment, so run only the single guarded rehearsal path below.
+   Do not promote or change routing during preparation.
 2. Create only the two named disposable D1 databases. Replace each placeholder
    UUID in its config with the returned database ID. Check that the two
    fixture rate-limit namespace IDs are distinct from each other and from the
    stock Worker IDs. Use test-only secrets. Do not bind production D1, issuer
    secrets, signing keys, email service, or other production resources.
 3. Create a dedicated Cloudflare Access service token with the shortest
-   practical expiry. Create one reusable **Service Auth** policy including
-   only that token. Attach it only to Access apps matching
-   `matmetrics-auth-rehearsal.<account-subdomain>.workers.dev` and
-   `matport-auth-rehearsal.<account-subdomain>.workers.dev`. Protect both
-   Workers at the Worker level, disable preview URLs, and add no custom
-   hostname or route. A direct request to either `workers.dev` hostname
-   without service-token headers must receive `401` or `403`; the same health
-   check with the service token must succeed.
+   practical expiry. Protect each exact `workers.dev` hostname above with its
+   own hostname-based self-hosted Access application and Service Auth policy.
+   Each policy includes only that token. Create both apps and policies before
+   deploying either Worker, disable preview URLs, and add no wildcard, custom
+   hostname, or route. A direct request to either hostname without service
+   headers must receive `401` or `403`; the same check with the service token
+   must succeed.
 4. Deploy the two fixture Workers only in the approved window. Check the
    deployed Worker revisions, D1 bindings and origin/RP vars.
 5. Seed exactly one verified `passkey-rehearsal@example.test` account in the
@@ -112,7 +113,9 @@ rehearsal. Stop if any item is unresolved.
 These commands are provided for the separately approved hosted phase; they
 have not been run. Run Wrangler from the indicated repository root. Replace
 each config's placeholder `database_id` with the new D1 UUID before migrations
-or deployment. Create and test the Worker-level Access apps before deploying.
+or deployment. Create and test both exact-host Access apps and token-only policies before
+deploying the Workers. This keeps the sole `workers.dev` hostname protected
+when each Worker is published.
 Enter test-only secrets interactively and keep shell tracing off.
 
 ```sh
@@ -136,7 +139,8 @@ npx wrangler secret put BETTER_AUTH_SECRET --config wrangler.rehearsal.jsonc
 npx wrangler deploy --config wrangler.rehearsal.jsonc
 ```
 
-After both Worker-level Access apps and the MatMetrics Worker are ready, seed
+After both exact-host Access apps and their policies are active and the
+MatMetrics Worker is ready, seed
 the account through the Access-protected fixture. Enter Access credentials
 and a test-only password into the private shell prompts; the script suppresses
 response bodies and prints only the verified-user count. It rejects a
@@ -215,12 +219,12 @@ Run these only in the separately approved hosted window, after disabling the
 route and verifying `404`. Remove the rehearsal Vercel variables, then the
 Access applications, Service Auth policy and service token. Delete only the
 named fixture Workers and D1 databases. If the Vercel production alias needs
-to return to its previous state, use the recorded #997 deployment and verify
-the rollback status:
+to return to its pre-test state, restore the recorded #1003 deployment and
+verify the rollback status:
 
 ```sh
 # From the MatMetrics project directory, with the correct Vercel project linked.
-vercel rollback dpl_GtxVnRb81mvT3kePGiaCZD5UYzEh
+vercel rollback dpl_7bzUCsNY1bapNqyw3nyUMXrxp5XZ
 vercel rollback status
 
 # From the MatMetrics worker directory, delete only its rehearsal resources.
