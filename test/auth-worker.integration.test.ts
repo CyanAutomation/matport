@@ -27,6 +27,7 @@ let worker = createWorker(
 
 let signupEnabled = false;
 let passkeyEnrolmentEnabled = false;
+let keikoExchangeEnabled = false;
 
 function rebuildWorker() {
   worker = createWorker(
@@ -34,6 +35,7 @@ function rebuildWorker() {
       ...env,
       AUTH_SIGNUP_ENABLED: signupEnabled ? 'true' : 'false',
       AUTH_PASSKEY_ENROLMENT_ENABLED: passkeyEnrolmentEnabled ? 'true' : 'false',
+      AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: keikoExchangeEnabled ? 'true' : 'false',
     } as AuthEnvironment,
     emailAdapter,
   );
@@ -49,12 +51,18 @@ function setPasskeyEnrolmentEnabled(enabled: boolean) {
   rebuildWorker();
 }
 
+function setKeikoExchangeEnabled(enabled: boolean) {
+  keikoExchangeEnabled = enabled;
+  rebuildWorker();
+}
+
 function request(
   path: string,
   options: {
     method?: string;
     body?: unknown;
     cookie?: string;
+    authorization?: string;
     origin?: string | null;
     fetchSite?: string | null;
     redirect?: RequestRedirect;
@@ -68,6 +76,7 @@ function request(
     headers.set('Sec-Fetch-Site', options.fetchSite ?? 'same-origin');
   }
   if (options.cookie) headers.set('Cookie', options.cookie);
+  if (options.authorization) headers.set('Authorization', options.authorization);
   if (options.body !== undefined) headers.set('Content-Type', 'application/json');
   const pathname = path.startsWith('/__internal/') ? path : `/api/auth${path}`;
   return new Request(`http://localhost:9002${pathname}`, {
@@ -135,6 +144,7 @@ describe('MatPort local auth Worker', () => {
     capturedEmails.length = 0;
     setSignupEnabled(false);
     setPasskeyEnrolmentEnabled(false);
+    setKeikoExchangeEnabled(false);
   });
 
   it('refuses to install the fake email adapter outside explicitly local development', () => {
@@ -492,7 +502,7 @@ describe('MatPort local auth Worker', () => {
     expect(await env.DB.prepare('SELECT id FROM user WHERE id = ?').bind(conflictingId).first()).toBeNull();
   });
 
-  it('serves only the existing MatMetrics JWT contract and no Keiko browser token route', async () => {
+  it('keeps the Keiko exchange disabled by default and the MatPort app token unchanged', async () => {
     const account = await seedSyntheticAccount();
     const signin = await workerFetch('/sign-in/email', {
       method: 'POST',
@@ -515,6 +525,7 @@ describe('MatPort local auth Worker', () => {
     expect(verified.payload.sub).toBe(account.userId);
     expect(verified.payload.appUserId).toBe(account.userId);
     expect(verified.payload.exp! - verified.payload.iat!).toBe(900);
+    expect(verified.payload.aud).toBe('matmetrics-api');
 
     const keikoEndpoint = await workerFetch('/__internal/keiko-token', {
       method: 'POST',
@@ -523,5 +534,133 @@ describe('MatPort local auth Worker', () => {
     });
     expect(keikoEndpoint.status).toBe(404);
     expect(await keikoEndpoint.text()).not.toContain('"token"');
+  });
+
+  it('issues only a five-minute sessions:read Keiko token after an authenticated local exchange', async () => {
+    const account = await seedSyntheticAccount(
+      'synthetic-keiko-exchange-user',
+      'keiko-rehearsal@example.test',
+    );
+    const cookie = await signIn(account);
+    const appTokenResponse = await workerFetch('/token', { cookie });
+    expect(appTokenResponse.status).toBe(200);
+    const { token: appToken } = await appTokenResponse.json() as { token: string };
+
+    setKeikoExchangeEnabled(true);
+    const exchange = () => workerFetch('/__internal/keiko-token', {
+      method: 'POST',
+      cookie,
+      authorization: `Bearer ${appToken}`,
+      body: { expectedUserId: account.userId, scopes: ['sessions:read'] },
+    });
+    const response = await exchange();
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
+    expect(response.headers.has('set-cookie')).toBe(false);
+    const envelope = await response.json() as {
+      token: string;
+      expiresAt: number;
+      scopes: string[];
+    };
+    expect(envelope.scopes).toEqual(['sessions:read']);
+    const jwksResponse = await workerFetch('/jwks');
+    const jwks = await jwksResponse.json() as { keys: JsonWebKey[] };
+    const verified = await jwtVerify(envelope.token, createLocalJWKSet(jwks), {
+      algorithms: ['EdDSA'],
+      issuer: env.AUTH_ISSUER,
+      audience: 'keiko-dojo-api',
+      maxTokenAge: '5m',
+    });
+    expect(verified.payload.sub).toBe(account.userId);
+    expect(verified.payload.appUserId).toBe(account.userId);
+    expect(verified.payload.scope).toBe('sessions:read');
+    expect(verified.payload.exp! - verified.payload.iat!).toBe(300);
+    expect(envelope.expiresAt).toBe(verified.payload.exp);
+
+    const crossSiteBrowserAttempt = await workerFetch('/__internal/keiko-token', {
+      method: 'POST',
+      cookie,
+      authorization: `Bearer ${appToken}`,
+      origin: 'https://untrusted.example.test',
+      fetchSite: 'cross-site',
+      body: { expectedUserId: account.userId, scopes: ['sessions:read'] },
+    });
+    expect(crossSiteBrowserAttempt.status).toBe(403);
+    expect(crossSiteBrowserAttempt.headers.get('access-control-allow-origin')).toBeNull();
+    expect(await crossSiteBrowserAttempt.text()).not.toContain('"token"');
+
+    const mismatchedIdentity = await workerFetch('/__internal/keiko-token', {
+      method: 'POST',
+      cookie,
+      authorization: `Bearer ${appToken}`,
+      body: { expectedUserId: 'different-synthetic-user', scopes: ['sessions:read'] },
+    });
+    expect(mismatchedIdentity.status).toBe(403);
+    expect(await mismatchedIdentity.text()).not.toContain('"token"');
+
+    const broaderScope = await workerFetch('/__internal/keiko-token', {
+      method: 'POST',
+      cookie,
+      authorization: `Bearer ${appToken}`,
+      body: { expectedUserId: account.userId, scopes: ['sessions:read', 'sessions:write'] },
+    });
+    expect(broaderScope.status).toBe(400);
+    expect(await broaderScope.text()).not.toContain('"token"');
+  });
+
+  it('never enables the Keiko exchange outside development, even when explicitly requested', async () => {
+    const previewOrigin = 'https://preview.matport.example.test';
+    const previewWorker = createWorker({
+      ...env,
+      ENVIRONMENT: 'development',
+      AUTH_PUBLIC_URL: previewOrigin,
+      AUTH_FRONTEND_ORIGIN: previewOrigin,
+      AUTH_RP_ID: 'example.test',
+      AUTH_ISSUER: previewOrigin,
+      AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: 'true',
+    } as AuthEnvironment, emailAdapter);
+    const previewResponse = await previewWorker.fetch(new Request(
+      previewOrigin + '/__internal/keiko-token',
+      {
+        method: 'POST',
+        headers: {
+          origin: previewOrigin,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ expectedUserId: 'synthetic-user', scopes: ['sessions:read'] }),
+      },
+    ));
+    expect(previewResponse.status).toBe(404);
+    expect(await previewResponse.text()).not.toContain('"token"');
+
+    const remoteIssuerWorker = createWorker({
+      ...env,
+      ENVIRONMENT: 'development',
+      AUTH_ISSUER: 'https://old-issuer.example.test',
+      AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: 'true',
+    } as AuthEnvironment, emailAdapter);
+    const remoteIssuerResponse = await remoteIssuerWorker.fetch(request('/__internal/keiko-token', {
+      method: 'POST',
+      body: { expectedUserId: 'synthetic-user', scopes: ['sessions:read'] },
+    }));
+    expect(remoteIssuerResponse.status).toBe(404);
+    expect(await remoteIssuerResponse.text()).not.toContain('"token"');
+
+    const productionWorker = createWorker({
+      ...env,
+      ENVIRONMENT: 'production',
+      AUTH_PUBLIC_URL: 'https://matport.example.test',
+      AUTH_FRONTEND_ORIGIN: 'https://matmetrics.example.test',
+      AUTH_RP_ID: 'example.test',
+      AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: 'true',
+    } as AuthEnvironment, emailAdapter);
+    const response = await productionWorker.fetch(new Request(
+      'https://matport.example.test/__internal/keiko-token',
+      { method: 'POST' },
+    ));
+    expect(response.status).toBe(404);
+    expect(await response.text()).not.toContain('"token"');
   });
 });

@@ -4,6 +4,7 @@ import {
   getAuthOriginConfiguration,
   type AuthEnvironment,
 } from './auth';
+import { handleKeikoTokenExchange, KEIKO_TOKEN_PATH } from './keiko-token-exchange';
 import {
   createFakeEmailAdapter,
   type AuthEmailAdapter,
@@ -124,6 +125,10 @@ export function createWorker(
       const url = new URL(request.url);
       if (url.pathname === '/healthz' && request.method === 'GET') {
         return Response.json({ ok: true }, { headers: NO_STORE_HEADERS });
+      }
+
+      if (url.pathname === KEIKO_TOKEN_PATH) {
+        return handleKeikoTokenExchange(request, auth, environment, trustedOrigins);
       }
 
       if (MUTATING_METHODS.has(request.method)) {
