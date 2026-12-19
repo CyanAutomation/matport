@@ -11,10 +11,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -31,16 +31,16 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
           ref: 023efd33d107c572bc7d932a22c201d76e8e381d
           path: matmetrics-source
           persist-credentials: false
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26
       - run: npm ci
@@ -54,3 +54,69 @@ jobs:
       - run: npm run test:passkey-handoff
         env:
           MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
+
+  issuer-switch-rehearsal:
+    # Keep this proof non-blocking until it has a stable CI history.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/matmetrics
+          ref: a1b45cf5d46a28767d07ece53e6fb49e914d603e
+          path: matmetrics-source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/keiko-dojo
+          ref: e55e7a145de974456edf9bf1241a8d34dddc7b36
+          path: keiko-dojo
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24.22.3
+      - name: Record Node 24 runtime path
+        run: echo "NODE24_BIN=$(dirname "$(command -v node)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.1
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            matmetrics-source/package-lock.json
+            matmetrics-source/workers/matmetrics-auth/package-lock.json
+            keiko-dojo/package-lock.json
+      - name: Record Node 26 runtime path
+        run: echo "NODE26_BIN=$(dirname "$(command -v node)")" >> "$GITHUB_ENV"
+      - run: npm install --global npm@11.19.1
+      - run: npm ci
+      - run: npm ci
+        working-directory: matmetrics-source
+      - run: npm ci
+        working-directory: matmetrics-source/workers/matmetrics-auth
+      - run: npm ci
+        working-directory: keiko-dojo
+      - name: MatMetrics baseline before issuer switch
+        run: node --import tsx --test scripts/keiko-local-exchange.test.mjs
+        working-directory: matmetrics-source
+        env:
+          KEIKO_DOJO_LOCAL_ROOT: ${{ github.workspace }}/keiko-dojo
+      - name: MatPort issuer switch through local services
+        id: issuer_switch
+        run: node --import tsx --test ../scripts/keiko-local-exchange.test.mjs
+        working-directory: matmetrics-source
+        env:
+          MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
+          KEIKO_DOJO_LOCAL_ROOT: ${{ github.workspace }}/keiko-dojo
+      - name: MatMetrics baseline after issuer switch (rollback)
+        if: ${{ always() && !cancelled() && steps.issuer_switch.outcome != 'skipped' }}
+        run: node --import tsx --test scripts/keiko-local-exchange.test.mjs
+        working-directory: matmetrics-source
+        env:
+          KEIKO_DOJO_LOCAL_ROOT: ${{ github.workspace }}/keiko-dojo

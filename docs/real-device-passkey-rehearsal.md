@@ -11,7 +11,9 @@ merged #1003 packaging fix. The live route is currently served by MatMetrics
 `https://matmetrics-teal.vercel.app/api/internal/passkey-rehearsal`, with the
 RP ID `matmetrics-teal.vercel.app`. Both sides use that same origin and RP ID.
 The normal `/api/auth/*` rewrite remains pointed at its existing backend. The
-MatPort CI jobs `local-auth` and `passkey-handoff` remain in place.
+MatPort CI jobs `local-auth` and `passkey-handoff` remain in place. The
+separate `issuer-switch-rehearsal` job is non-blocking and uses only local
+synthetic fixtures.
 
 ## Isolated fixtures
 
@@ -25,7 +27,8 @@ MatPort CI jobs `local-auth` and `passkey-handoff` remain in place.
   `matport-auth-rehearsal` Worker and D1, the same origin/RP ID, and keeps
   enrolment and signup disabled. Its fixture email sink accepts only the test
   address and never sends or records a message. The stock MatPort Worker and
-  both hosted CI jobs are unchanged.
+  existing CI jobs do not use this hosted fixture. The issuer-switch CI job
+  uses disposable local D1 databases and creates no hosted resources.
 - Both rehearsal configs use reserved `.invalid` JWT issuer values and
   rehearsal-only audiences. The route does not expose either Worker's token
   exchange. All Worker secrets and generated signing keys must be test-only.
@@ -45,7 +48,8 @@ MatPort CI jobs `local-auth` and `passkey-handoff` remain in place.
 The local Playwright suites still use virtual authenticators. They remain
 regressions for WebAuthn behavior, recovery through an ephemeral fake inbox,
 session revocation, and final-passkey deletion; they do not count as iPhone
-evidence.
+evidence. The local issuer-switch CI proof is separate and does not establish
+iPhone passkey compatibility.
 
 ## Hosted preflight
 
