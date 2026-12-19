@@ -11,6 +11,7 @@
     "AUTH_RP_ID": "localhost",
     "AUTH_ISSUER": "http://localhost:9002",
     "AUTH_AUDIENCE": "matmetrics-api",
+    "AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED": "false",
     "AUTH_SIGNUP_ENABLED": "false",
     "AUTH_PASSKEY_ENROLMENT_ENABLED": "false",
   },
