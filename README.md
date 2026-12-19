@@ -78,13 +78,15 @@ The isolated iPhone fixture preparation is in progress in [the operator checklis
 
 ## Local Keiko exchange proof
 
-The issuer rehearsal needs local MatPort, MatMetrics and Keiko Dojo checkouts, installed Wrangler dependencies, and Node 26 for MatMetrics' Next.js gateway. Run the MatMetrics baseline, the isolated MatPort switch, then the MatMetrics baseline again. With sibling checkouts named `matport`, `matmetrics` and `keiko-dojo`:
+The issuer rehearsal needs local MatPort, MatMetrics and Keiko Dojo checkouts, installed Wrangler dependencies, and Node 26 for MatMetrics' Next.js gateway. Set `NODE24_BIN` and `NODE26_BIN` to the bin directories containing Node 24 and Node 26; the switch harness checks both versions. Run the MatMetrics baseline, the isolated MatPort switch, then the MatMetrics baseline again. With sibling checkouts named `matport`, `matmetrics` and `keiko-dojo`:
 
 ```sh
 cd ../matmetrics
 KEIKO_DOJO_LOCAL_ROOT="../keiko-dojo" node --import tsx --test scripts/keiko-local-exchange.test.mjs
 MATMETRICS_CHECKOUT="$PWD" \
 KEIKO_DOJO_LOCAL_ROOT="../keiko-dojo" \
+NODE24_BIN="/path/to/node24/bin" \
+NODE26_BIN="/path/to/node26/bin" \
 node --import tsx --test ../matport/scripts/keiko-local-exchange.test.mjs
 KEIKO_DOJO_LOCAL_ROOT="../keiko-dojo" node --import tsx --test scripts/keiko-local-exchange.test.mjs
 ```

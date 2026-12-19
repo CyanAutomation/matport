@@ -17,8 +17,27 @@ const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT || '');
 const canonicalUserId = 'synthetic-keiko-exchange-user';
 const email = 'keiko-rehearsal@example.test';
 const password = 'disposable-local-matport-password-123';
-const node24Bin = '/private/tmp/matport-runtimes/node24/node_modules/node/node_modules/node-bin-darwin-arm64/bin';
-const node26Bin = '/private/tmp/matport-runtimes/node26/node_modules/node/node_modules/node-bin-darwin-arm64/bin';
+const node24Bin = process.env.NODE24_BIN?.trim() || '';
+const node26Bin = process.env.NODE26_BIN?.trim() || '';
+
+function assertNodeBin(binDir, variableName, expectedMajor) {
+  assert.ok(
+    binDir,
+    `Set ${variableName} to the bin directory containing Node ${expectedMajor}.`,
+  );
+  const executable = path.join(binDir, process.platform === 'win32' ? 'node.exe' : 'node');
+  const result = spawnSync(executable, ['--version'], { encoding: 'utf8' });
+  assert.equal(
+    result.status,
+    0,
+    `${variableName} must point to a bin directory containing Node ${expectedMajor}.`,
+  );
+  assert.match(
+    result.stdout.trim(),
+    new RegExp(`^v${expectedMajor}\\.`),
+    `${variableName} must point to Node ${expectedMajor}.`,
+  );
+}
 
 async function getAvailablePort() {
   const server = createServer();
@@ -36,7 +55,7 @@ async function getAvailablePort() {
 function localWranglerEnv(tempRoot, nodeBin) {
   return {
     HOME: tempRoot,
-    PATH: nodeBin + ':' + (process.env.PATH || '/usr/bin:/bin'),
+    PATH: nodeBin + path.delimiter + (process.env.PATH || ''),
     TMPDIR: tempRoot,
     WRANGLER_LOG_PATH: path.join(tempRoot, 'wrangler.log'),
     WRANGLER_SEND_METRICS: 'false',
@@ -128,6 +147,8 @@ async function assertNoServiceToken(response, issuedTokens) {
 
 test('a fresh MatPort session reaches local Keiko only through the server-side exchange', async () => {
   assert.ok(process.env.MATMETRICS_CHECKOUT && process.env.KEIKO_DOJO_LOCAL_ROOT, 'Set MATMETRICS_CHECKOUT and KEIKO_DOJO_LOCAL_ROOT to local checkouts.');
+  assertNodeBin(node24Bin, 'NODE24_BIN', 24);
+  assertNodeBin(node26Bin, 'NODE26_BIN', 26);
   const keikoPackage = JSON.parse(await (await import('node:fs/promises')).readFile(path.join(keikoRoot, 'package.json'), 'utf8'));
   assert.equal(keikoPackage.name, 'keiko-dojo');
   await Promise.all([
