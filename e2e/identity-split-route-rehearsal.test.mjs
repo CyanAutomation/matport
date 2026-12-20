@@ -24,8 +24,8 @@ import {
 const matportRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join(matportRoot, '..', 'matmetrics'));
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
-const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION ?? 'f7972e450eb73deeec43d35bec105851abe92e7d';
-const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH ?? 'main';
+const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
+const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
 const MATMETRICS_REVISION = 'a1b45cf5d46a28767d07ece53e6fb49e914d603e';
 const KEIKO_REVISION = 'e55e7a145de974456edf9bf1241a8d34dddc7b36';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
@@ -387,6 +387,8 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
 }
 
 test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko gateway, and route-only rollback locally', { timeout: 600_000 }, async (t) => {
+  assert.ok(MATPORT_REVISION, 'MATPORT_REHEARSAL_REVISION is required; set it to the exact local MatPort commit');
+  assert.ok(MATPORT_BRANCH, 'MATPORT_REHEARSAL_BRANCH is required; set it to the local MatPort branch name');
   assert.equal(Number(process.versions.node.split('.')[0]), 26, 'MatMetrics and Keiko pins require Node 26');
   assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort main must be at merged #18');
   assert.equal(git(matportRoot, ['branch', '--show-current']), MATPORT_BRANCH);
@@ -575,6 +577,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
       return { status: response.status, body: await response.json().catch(() => null) };
     });
     assert.equal(recoveredTokenResponse.status, 200);
+    assert.ok(recoveredTokenResponse.body?.token, 'recovered token response body must contain a token');
     account.apiToken = recoveredTokenResponse.body.token;
 
     const envValues = {
