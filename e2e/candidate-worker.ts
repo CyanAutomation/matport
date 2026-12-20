@@ -16,9 +16,19 @@ globalThis.fetch = (input, init) => {
 
 const worker = createWorker(env as unknown as AuthEnvironment, {
   async send(message) {
+    const authLink = new URL(message.url);
+    const configuredAuthOrigin = new URL(env.AUTH_PUBLIC_URL as string);
+    const frontendOrigin = new URL(env.AUTH_FRONTEND_ORIGIN as string);
+    if (authLink.origin !== configuredAuthOrigin.origin) {
+      throw new Error('The local fake inbox received an unexpected auth link origin');
+    }
+    const browserLink = new URL(frontendOrigin.origin);
+    browserLink.pathname = authLink.pathname;
+    browserLink.search = authLink.search;
+    browserLink.hash = authLink.hash;
     const response = await fetch(env.TEST_INBOX_URL as string, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ to: message.to, subject: 'Set or reset your password', text: message.url }),
+      body: JSON.stringify({ to: message.to, subject: 'Set or reset your password', text: browserLink.href }),
     });
     if (!response.ok) throw new Error('Local fake inbox failed');
   },

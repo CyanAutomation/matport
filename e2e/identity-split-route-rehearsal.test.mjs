@@ -24,7 +24,8 @@ import {
 const matportRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join(matportRoot, '..', 'matmetrics'));
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
-const MATPORT_REVISION = '5624511e01c8f7652bd805a5dc8001c4ae326bc2';
+const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
+const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
 const MATMETRICS_REVISION = 'a1b45cf5d46a28767d07ece53e6fb49e914d603e';
 const KEIKO_REVISION = 'e55e7a145de974456edf9bf1241a8d34dddc7b36';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
@@ -385,10 +386,12 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
   }
 }
 
-test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and route-only rollback locally', { timeout: 600_000 }, async (t) => {
+test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko gateway, and route-only rollback locally', { timeout: 600_000 }, async (t) => {
+  assert.ok(MATPORT_REVISION, 'MATPORT_REHEARSAL_REVISION is required; set it to the exact local MatPort commit');
+  assert.ok(MATPORT_BRANCH, 'MATPORT_REHEARSAL_BRANCH is required; set it to the local MatPort branch name');
   assert.equal(Number(process.versions.node.split('.')[0]), 26, 'MatMetrics and Keiko pins require Node 26');
   assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort main must be at merged #18');
-  assert.equal(git(matportRoot, ['branch', '--show-current']), 'main');
+  assert.equal(git(matportRoot, ['branch', '--show-current']), MATPORT_BRANCH);
   assert.equal(git(matmetricsRoot, ['rev-parse', 'HEAD']), MATMETRICS_REVISION);
   assert.equal(git(matmetricsRoot, ['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics pin must be clean');
   assert.equal(git(keikoRoot, ['rev-parse', 'HEAD']), KEIKO_REVISION);
@@ -494,6 +497,88 @@ test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and
     };
     const keikoSeed = `INSERT INTO sessions(user_id,id,session_date,category,effort,payload,revision,created_at,updated_at) VALUES (${quoteSql(canonicalId)},${quoteSql(sessionId)},${quoteSql(sessionDate)},'Technical',3,${quoteSql(JSON.stringify(sessionPayload))},2,${quoteSql('2025-11-30T12:00:00.000Z')},${quoteSql('2025-11-30T12:00:00.000Z')});`;
     await runD1(keikoWorker.wrangler, keikoRoot, keikoWorker.configPath, keikoPersist, dbIds.keiko, tempRoot, keikoSeed, 'Seed existing synthetic Keiko session');
+
+    const resetInboxStart = fixture.inbox.messages.length;
+    const existingSession = await readSession(account.page);
+    assert.equal(existingSession.user.id, canonicalId);
+    const resetRequest = await account.page.evaluate(async (email) => {
+      const response = await fetch('/api/auth/request-password-reset', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, redirectTo: `${window.location.origin}/reset-password` }),
+      });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    }, account.email);
+    assert.equal(resetRequest.status, 200, 'MatPort accepted the synthetic account recovery request');
+    const resetLink = await fixture.inbox.waitForLink(account.email, 'password-reset', resetInboxStart);
+    const resetMessages = fixture.inbox.messages.slice(resetInboxStart)
+      .filter((message) => message.to === account.email && /set or reset your .*password/i.test(message.subject));
+    assert.equal(resetMessages.length, 1, 'the test-only inbox received one recovery link for the synthetic account');
+    const resetLinkUrl = new URL(resetLink);
+    assert.equal(resetLinkUrl.origin, APP_ORIGIN, 'the test-only recovery inbox received a same-origin link');
+    await account.page.goto(resetLink, { waitUntil: 'commit' });
+    await account.page.getByLabel('New password').waitFor({ state: 'visible' });
+    const recoveredPassword = syntheticPassword();
+    await account.page.getByLabel('New password').fill(recoveredPassword);
+    await account.page.getByLabel('Confirm password').fill(recoveredPassword);
+    await account.page.getByRole('button', { name: 'Update password', exact: true }).click();
+    await account.page.getByText('Password updated', { exact: true }).waitFor({ state: 'visible' });
+    const resetToken = new URL(account.page.url()).searchParams.get('token');
+    assert.ok(resetToken, 'the recovery link carried the reset token to the same-origin reset screen');
+
+    const sessionAfterReset = await account.page.evaluate(async () => {
+      const response = await fetch('/api/auth/get-session', { cache: 'no-store' });
+      const body = await response.json().catch(() => null);
+      return body?.session?.id ?? null;
+    });
+    assert.equal(sessionAfterReset, null, 'password recovery revoked the pre-reset browser session');
+    const targetState = path.join(fixture.tempDir, 'matport/state');
+    const targetDatabaseFile = await findLocalDatabaseFile(targetState, {
+      table: 'user', column: 'id', value: canonicalId,
+    });
+    const targetDatabase = new DatabaseSync(targetDatabaseFile, { readOnly: true });
+    try {
+      assert.equal(
+        targetDatabase.prepare('SELECT count(*) AS count FROM session WHERE id = ?').get(existingSession.session.id).count,
+        0,
+        'the old MatPort session row was removed by password recovery',
+      );
+    } finally {
+      targetDatabase.close();
+    }
+
+    const replay = await account.page.evaluate(async ({ token, password }) => {
+      const response = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token, newPassword: password }),
+      });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    }, { token: resetToken, password: syntheticPassword() });
+    assert.ok(replay.status >= 400, 'the consumed recovery link cannot be replayed');
+
+    await account.page.getByRole('link', { name: 'Return to MatMetrics', exact: true }).click();
+    await account.page.getByRole('button', { name: 'Open account menu' }).waitFor({ state: 'visible' });
+    await account.page.getByRole('button', { name: 'Open account menu' }).click();
+    await account.page.getByRole('menuitem', { name: 'Sign In', exact: true }).click();
+    await account.page.getByRole('dialog').waitFor({ state: 'visible' });
+    await account.page.getByLabel('Email').fill(account.email);
+    await account.page.getByLabel('Password').fill(recoveredPassword);
+    await account.page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const recoveredSession = await readSession(account.page);
+    assert.equal(recoveredSession.user.id, canonicalId, 'fresh password sign-in after recovery keeps the canonical account ID');
+    assert.notEqual(recoveredSession.session.id, existingSession.session.id, 'fresh sign-in creates a new session');
+    const recoveredCookie = (await account.context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('better-auth.session_token'));
+    assert.ok(recoveredCookie, 'fresh password sign-in issued the normal browser session cookie');
+    account.cookie = `${recoveredCookie.name}=${recoveredCookie.value}`;
+    account.password = recoveredPassword;
+    const recoveredTokenResponse = await account.page.evaluate(async () => {
+      const response = await fetch('/api/auth/token', { cache: 'no-store' });
+      return { status: response.status, body: await response.json().catch(() => null) };
+    });
+    assert.equal(recoveredTokenResponse.status, 200);
+    assert.ok(recoveredTokenResponse.body?.token, 'recovered token response body must contain a token');
+    account.apiToken = recoveredTokenResponse.body.token;
 
     const envValues = {
       NODE_ENV: 'test',
@@ -727,8 +812,14 @@ test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and
       assert.equal(entry.cookie, null, 'MatPort session cookies stay between MatMetrics and MatPort');
       assert.ok(issuedKeikoTokens.includes(entry.authorization?.slice('Bearer '.length)));
     }
+    assert.deepEqual(
+      fixture.inbox.messages.map((message) => message.to),
+      [account.email, account.email],
+      'the local inbox received only this account’s verification and recovery messages',
+    );
+    assert.equal(fixture.inbox.unexpectedRequests(), 0, 'the synthetic inbox received no unexpected requests');
 
-    t.diagnostic(`Passed: ${account.email} was verified as “Synthetic Split Account”, backfilled with one public virtual-passkey row, and signed in through MatPort with canonical ID ${canonicalId}. Fake inbox messages=${fixture.inbox.messages.length}; mapping retries remained unique; missing/conflicting map checks failed closed; the changed profile, MatMetrics data, and Keiko session remained on that ID after route-only rollback; MatPort remained sole identity writer.`);
+    t.diagnostic(`Passed: ${account.email} was verified as “Synthetic Split Account”, backfilled with one public virtual-passkey row, recovered through one test-only reset link (single-use), and freshly signed into MatPort with canonical ID ${canonicalId}; the pre-reset session was revoked. Fake inbox messages=${fixture.inbox.messages.length}; mapping retries remained unique; missing/conflicting map checks failed closed; the changed profile, MatMetrics preferences, and Keiko session remained on that ID after route-only rollback; MatPort remained sole identity writer.`);
     t.diagnostic('Not exercised: existing source sessions were not backfilled; physical-device passkeys were not used; no password hash transfer, production account, email delivery, deployment, or writer handback was attempted.');
   } finally {
     globalThis.fetch = originalFetch;
@@ -760,8 +851,8 @@ async function findLocalDatabaseFile(statePath, { table, column, value }) {
     }
   }
   await walk(statePath);
-  assert.match(table, /^[a-z_]+$/);
-  assert.match(column, /^[a-z_]+$/);
+  assert.match(table, /^[a-z_][A-Za-z0-9_]*$/);
+  assert.match(column, /^[a-z_][A-Za-z0-9_]*$/);
   const matches = [];
   for (const file of files) {
     let db;
