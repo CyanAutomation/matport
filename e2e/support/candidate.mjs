@@ -36,7 +36,11 @@ async function port() {
 }
 async function sqliteFiles(dir) {
   const result = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
+  const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
+    if (error?.code === 'ENOENT') return [];
+    throw error;
+  });
+  for (const entry of entries) {
     const file = path.join(dir, entry.name);
     if (entry.isDirectory()) result.push(...await sqliteFiles(file));
     else if (entry.name.endsWith('.sqlite')) result.push(file);
