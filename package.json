@@ -15,6 +15,7 @@
     "typecheck": "node -e \"require('node:fs').mkdirSync('.wrangler', { recursive: true })\" && wrangler types .wrangler/worker-configuration.d.ts --env-interface Env && tsc --noEmit",
     "test": "vitest run",
     "test:rehearsal-transfer": "node --test scripts/transfer-passkey-rehearsal.test.mjs",
+    "test:identity-split": "node --test scripts/identity-split-rehearsal.test.mjs",
     "test:passkey-handoff": "node --test e2e/handoff.test.mjs",
     "db:migrate:local": "wrangler d1 migrations apply matport-local --local",
     "seed:local": "node scripts/seed-local.mjs"

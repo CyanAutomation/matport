@@ -52,15 +52,16 @@ npm test
 - The optional `POST /__internal/keiko-token` route reuses MatMetrics' exchange request and response shape. It is disabled by default and returns 404 unless the Worker is in development, the flag is explicitly enabled, and both MatPort's public URL and issuer are loopback HTTP origins. Local opt-in validates the MatPort bearer using its own signing keys and the session cookie against its own D1, then uses Better Auth `signJWT` to mint only `sessions:read` for `keiko-dojo-api` with a 300-second lifetime. The route is outside `/api/auth/*` and emits no CORS access header. The MatMetrics gateway returns only Keiko's read response to browser code, never this token.
 - A cross-Worker local test signs in through the actual MatPort Worker, calls the current MatMetrics server-side gateway, and reads from the actual Keiko Worker. It checks issuer/audience/identity/scope/lifetime rejection, the token and cookie boundaries, and the `backups:restore` versus `backups:write` regression remains in the MatMetrics baseline.
 - A test-only D1 fixture models the current MatMetrics mapping trigger: `app_user_id` and Better Auth `user.id` match, mapping creation rolls back atomically with a failed user insert, retries succeed, and conflicting links are rejected.
+- The local identity split rehearsal uses three disposable D1s and synthetic users to preserve canonical IDs during backfill, recover an interrupted mapping update without duplicates, and resolve a post-switch account change on application-route rollback while MatPort remains the identity writer.
 
-The mapping fixture is deliberately under `test/fixtures/migrations`, outside the production `migrations/` directory. It is evidence of the existing same-D1 transaction invariant, not a working cross-database provisioning mechanism. MatPort's production schema contains only Better Auth tables; it does not include MatMetrics application data.
+The legacy mapping fixture remains under `test/fixtures/migrations`, outside the production `migrations/` directory. It records the existing same-D1 transaction invariant. The split rehearsal is a separate local D1 proof, not a production provisioning mechanism. MatPort's production schema contains only Better Auth tables; it does not include MatMetrics application data.
 
 ## Compatibility notes and remaining work
 
 Source snapshots used for this slice:
 
-- MatPort default branch: `faf5982117122c1e119a8e779c04fdb60209cc02` (README planning context, PR #1).
-- MatMetrics default branch: `35736b231bb49a5062b781d1fc306a210b900e5f` (`workers/matmetrics-auth`, its tests and configuration, token verifier, and `workers/matmetrics-data/migrations/0005_better_auth_identity_trigger.sql`).
+- MatPort default branch: `cf021eaf2d58be157d1e3203f41e08fa90602dca` (issuer-switch rehearsal job, PR #17).
+- MatMetrics default branch: `a1b45cf5d46a28767d07ece53e6fb49e914d603e` (`workers/matmetrics-auth`, its tests and configuration, token verifier, and the identity migrations used by the local split rehearsal).
 - MatMetrics passkey-policy reference: `023efd33d107c572bc7d932a22c201d76e8e381d` (the pinned PR #6 browser source and auth Worker). It gates registration on `MATMETRICS_PASSKEY_ENROLMENT_ENABLED === "true"` and rejects removal of an owner's final passkey with `409 LAST_PASSKEY_REQUIRED`.
 - Keiko Dojo default branch: `feb37abd63472d09630501fa3b9ce0b56397fe8b` (`docs/decisions/0002-identity-and-revocation.md` and consumer verifier).
 
@@ -69,7 +70,7 @@ Compatibility checklist extracted from those sources:
 - Preserve verified-email password recovery, existing Better Auth IDs, the host-only `better-auth.session_token` cookie, and session revocation after password reset.
 - Keep MatMetrics tokens at `matmetrics-api` with `sub == appUserId`, EdDSA/JWKS, and the current 15-minute lifetime. This local slice uses `http://localhost:9002` and does not configure or change the production issuer.
 - Keep Keiko's `keiko-dojo-api` audience, `sub == appUserId == expected user`, allowlisted scope, and maximum five-minute lifetime. The local MatPort exchange forwards only the MatPort session cookie to MatPort for validation; the gateway forwards only the scoped service token to the fixed Keiko Worker URL and never returns it to a browser.
-- The current MatMetrics trigger writes `app_users` and `auth_identities` atomically with Better Auth user creation. MatMetrics must own the later design for those application-specific records, legacy backfill, and any cross-database bridge. A test fixture cannot solve that production ownership problem.
+- The current MatMetrics trigger writes `app_users` and `auth_identities` atomically with Better Auth user creation. The split boundary leaves those app-user mappings and application data in MatMetrics while MatPort owns Better Auth identity rows. The local rehearsal now covers synthetic backfill, mapping retry, and route rollback; it does not change the production schema or provide a live cross-database bridge.
 - MatMetrics retains its signup side effects and service-specific email, origin/configuration, and internal Keiko-exchange code. MatPort mirrors the pinned passkey registration and minimum-one-credential policies with its own `AUTH_PASSKEY_ENROLMENT_ENABLED` setting and Worker code; it does not copy MatMetrics application data. Its Keiko exchange is a separate, opt-in local capability.
 - MatPort deliberately prefixes the local flag with `AUTH_` instead of reusing MatMetrics' `MATMETRICS_` name. The last-passkey response matches the pinned source, while a conditional D1 delete makes the credential-count check atomic against concurrent deletions.
 - Current source scope lists differ: MatMetrics' internal exchange allowlist includes `backups:restore`, while Keiko's verifier does not accept that as a substitute for `backups:write`. The local MatPort exchange issues only `sessions:read`; do not connect backup operations until the consumer owners resolve the scope difference.
@@ -94,6 +95,16 @@ KEIKO_DOJO_LOCAL_ROOT="../keiko-dojo" node --import tsx --test scripts/keiko-loc
 Each test creates and removes disposable local D1s and test-only keys. During the switch phase, the actual MatPort Worker signs in the synthetic account and issues a token accepted by the actual local Keiko Worker through MatMetrics' existing server-side gateway. Keiko trusts only MatPort for that request. The test also mints a correctly scoped, five-minute token from the actual old MatMetrics issuer and proves Keiko rejects it, checks the MatPort app audience and identity mismatch, and verifies the session cookie and downstream token stay on their respective sides of the boundary. Keiko's API tests continue to reject expired and insufficiently scoped tokens; the MatMetrics baseline retains the `backups:restore` versus `backups:write` regression. The rehearsal does not deploy Workers or change hosted auth routing.
 
 The separate `issuer-switch-rehearsal` CI job runs the MatMetrics baseline, the MatPort issuer switch, then the MatMetrics baseline again as rollback proof. It checks out MatMetrics at `a1b45cf5d46a28767d07ece53e6fb49e914d603e` and Keiko Dojo at `e55e7a145de974456edf9bf1241a8d34dddc7b36`; both were `main` when this job was added. It uses synthetic accounts, three disposable local D1 databases, generated test keys and the fake email path. No application or Cloudflare production credentials are configured. The job is deliberately non-blocking with `continue-on-error: true` while its CI history is established. This documents the configured workflow; a successful GitHub Actions run is still required before calling the CI proof passed.
+
+## Local identity database split proof
+
+The focused rehearsal is documented in [the identity database split runbook](docs/identity-database-split-rehearsal.md). It runs against MatMetrics migration source `a1b45cf5d46a28767d07ece53e6fb49e914d603e` and uses three temporary local D1 databases: legacy MatMetrics, MatPort identity, and post-split MatMetrics app data. Run it after `npm ci`:
+
+```sh
+MATMETRICS_CHECKOUT="../matmetrics" npm run test:identity-split
+```
+
+It preserves each synthetic canonical ID across backfill, replays an interrupted mapping update twice without duplicate app users or mappings, rejects conflicting links, and changes a synthetic profile after switch. Route-only rollback is the default: freeze MatPort briefly, reconcile and verify MatMetrics mappings, return the app route to MatMetrics, then resume MatPort writes. It keeps the writer in place instead of switching it twice. Rehearse a separate writer handback only if MatMetrics needs to take over because MatPort is unavailable. The local test does not claim production migration or a MatMetrics writer handoff.
 
 ## Local passkey handoff proof
 
@@ -125,7 +136,7 @@ The candidate checks the same ID, host-only Secure/HttpOnly/SameSite cookie, ind
 
 ## Ownership and rollout boundary
 
-This branch does not deploy, change production origins, RP IDs or issuers, import real credentials/keys/sessions, add OIDC, migrate identity databases, or modify MatMetrics or MatTrakker. MatTrakker remains independent of the MatMetrics app and able to capture sessions offline. The next compatibility milestone is the separately approved real-device passkey rehearsal. Production Keiko exchange, MatTrakker integration, data ownership and cutover remain separate work.
+This branch does not deploy, change production origins, RP IDs or issuers, import real credentials/keys/sessions, add OIDC, migrate production identity databases, or modify MatMetrics or MatTrakker. MatTrakker remains independent of the MatMetrics app and able to capture sessions offline. The next compatibility milestone is the separately approved real-device passkey rehearsal. Production Keiko exchange, MatTrakker integration, data ownership and cutover remain separate work.
 
 ## References
 

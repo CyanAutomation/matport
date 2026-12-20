@@ -120,3 +120,8 @@ jobs:
         working-directory: matmetrics-source
         env:
           KEIKO_DOJO_LOCAL_ROOT: ${{ github.workspace }}/keiko-dojo
+      - name: MatPort identity database split rehearsal
+        if: ${{ always() && !cancelled() && steps.issuer_switch.outcome != 'skipped' }}
+        run: "$NODE24_BIN/node" --test scripts/identity-split-rehearsal.test.mjs
+        env:
+          MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
