@@ -1,6 +1,6 @@
 # Local identity database split rehearsal
 
-This rehearsal exercises the ownership boundary with synthetic rows and three disposable local D1 databases. It does not change production configuration or copy real accounts.
+This rehearsal exercises the ownership boundary with synthetic rows, three disposable local D1 databases, and the existing virtual passkey handoff. It does not change production configuration or copy real accounts.
 
 ## Ownership
 
@@ -28,12 +28,50 @@ MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
 
 The test creates uniquely named legacy MatMetrics, MatPort identity, and MatMetrics app D1s under a temporary directory. It deletes their state in a `finally` block. Do not remove `--local` or add `--remote` when changing this harness.
 
+The end-to-end rehearsal uses the following pinned revisions:
+
+| Repository | Revision | Required runtime |
+| --- | --- | --- |
+| MatPort (`main`, after #18) | `5624511e01c8f7652bd805a5dc8001c4ae326bc2` | Node 24 for the MatPort package; Node 26 for this runner |
+| MatMetrics | `a1b45cf5d46a28767d07ece53e6fb49e914d603e` | Node 26 |
+| Keiko Dojo | `e55e7a145de974456edf9bf1241a8d34dddc7b36` | Node 26 |
+
+Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26:
+
+```sh
+cd matport && npm ci
+cd ../matmetrics && npm ci && npm --prefix workers/matmetrics-auth ci
+cd ../keiko-dojo && npm ci
+cd ../matmetrics
+MATMETRICS_CHECKOUT="$PWD" KEIKO_DOJO_LOCAL_ROOT=../keiko-dojo \
+  node --import tsx --test ../matport/e2e/identity-split-route-rehearsal.test.mjs
+```
+
+The runner verifies all three pins and requires clean MatMetrics and Keiko checkouts. It uses a local Chromium executable at `/usr/bin/chromium` when present; otherwise it uses Playwright's installed Chromium. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local browser path when needed.
+
+Run the three-D1 split fixture with Node 24 from MatPort:
+
+```sh
+cd ../matport
+MATMETRICS_CHECKOUT=../matmetrics node --test scripts/identity-split-rehearsal.test.mjs
+```
+
+Both commands use local Wrangler D1 storage only. Do not pass credentials or use remote D1 flags.
+
 ## Checks performed
 
-1. Create a legacy MatMetrics D1 using its real `0001_initial.sql`, `0003_better_auth_identity.sql`, and `0005_better_auth_identity_trigger.sql` migrations. Seed three synthetic `example.test` users, preferences, and plugin settings.
+1. Create a legacy MatMetrics D1 using its real auth migrations and synthetic `example.test` data. The split-only rehearsal seeds three users, preferences, and plugin settings.
 2. Create MatPort identity D1 using its checked-in Better Auth and passkey schemas. Backfill the synthetic `user` profile fields, including the canonical `id`, and compare the complete rows.
 3. Populate MatMetrics-owned app-user rows and application data. Simulate interruption after one provider mapping is written, replay the mapping manifest twice, and assert three app users and three mappings remain. Attempt a conflicting provider link and require `IDENTITY_MAPPING_CONFLICT`.
 4. Change one account's name and email in MatPort after switch, freeze further identity writes, then replay mappings during an application-route rollback. Resolve the account through MatMetrics' mapping and confirm the updated profile still comes from MatPort under the original ID. Confirm application data remains attached to that ID.
+
+The end-to-end test uses the same three ownership roles with disposable local D1s: the real MatMetrics Auth Worker as the legacy source, the real MatPort Worker as the identity target, and the real MatMetrics Data Worker as app-data owner. A fourth disposable D1 holds a synthetic pre-existing Keiko session. It creates and verifies one synthetic account using the fixture's fake inbox, registers one Chromium virtual passkey, backfills its profile and public passkey record, and signs into the actual MatPort Worker with that same credential. It then obtains the existing MatMetrics API bearer token, checks that `sub` and `appUserId` equal the original canonical ID, and calls MatMetrics' actual API route dispatcher for preferences and sessions. Preferences come from the local MatMetrics Data Worker; the session comes from a local Keiko Worker through the server-side token gateway. The test checks that the short-lived Keiko token is sent only server-to-server and is absent from route response bodies and headers.
+
+The latest local Node 26 run passed on the three pinned revisions above. It verified one email-verified `@example.test` account with one public virtual-passkey record, the same canonical app-user ID before and after MatPort sign-in, one pre-existing synthetic Keiko session, MatMetrics preferences, and one profile name update after the app-route switch. The Node 24 three-D1 fixture also passed with three synthetic identities. The values and D1 files are regenerated on each run.
+
+The end-to-end mapping preflight is test-only: it refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this rehearsal does not add a runtime mapping lookup to product routes.
+
+After the application route has switched to MatPort identity, the browser changes the synthetic profile through MatPort's existing user-update endpoint. The route-only rollback phase briefly freezes MatPort profile updates, replays the original mapping twice, and calls MatMetrics' actual route dispatcher again. It verifies the changed profile remains in MatPort under the same canonical ID, the MatMetrics preferences and existing Keiko session remain attached to that ID, the legacy profile did not become a second write, and MatPort remains the writable identity store. No writer handback is implemented or rehearsed.
 
 ## Rollback plan
 
@@ -43,4 +81,4 @@ Do not rehearse a writer handback as part of the default rollback. Rehearse that
 
 ## Limits
 
-The rehearsal proves local D1 behavior for synthetic profile rows, mapping retries, conflict rejection, application-data links, and the rollback read path. It does not migrate production schemas or traffic, update live MatMetrics services, exercise a distributed transaction between D1s, or transfer passwords, sessions, or passkey credentials. A successful GitHub Actions run is separate evidence; the existing issuer-switch CI job remains non-blocking while it builds a stable history.
+The rehearsal proves local D1 behavior for synthetic profile rows, mapping retries, conflict rejection, application-data links, a fresh MatPort session established by a virtual passkey, an existing Keiko session read through MatMetrics, and the route-only rollback read path. It does not migrate production schemas or traffic, update live MatMetrics services, exercise a distributed transaction between D1s, transfer password hashes, backfill existing MatMetrics authentication sessions, or exercise a physical-device passkey. The private virtual credential stays in Chromium and is not exported. No real mail, production account or data, deployment, Vercel change, MatTrakker integration, or writer handback is used.

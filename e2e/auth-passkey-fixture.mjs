@@ -192,6 +192,13 @@ export async function startAuthPasskeyFixture() {
   const inboxPort = await listen(inbox.server);
   const inboxUrl = `http://127.0.0.1:${inboxPort}/deliver`;
   const authWorkerUrl = `http://127.0.0.1:${workerPort}`;
+  const localRuntimeEnv = {
+    ...process.env,
+    HOME: tempDir,
+    XDG_CONFIG_HOME: path.join(tempDir, 'xdg-config'),
+    WRANGLER_LOG_PATH: path.join(tempDir, 'wrangler.log'),
+    WRANGLER_SEND_METRICS: 'false',
+  };
   const metrics = {
     unexpectedBrowserOrigins: [],
     staticAssetStatuses: [],
@@ -214,7 +221,7 @@ export async function startAuthPasskeyFixture() {
     await run('Auth Worker fixture bundle', process.execPath, [workerBundleBuilder], {
       cwd: workerRoot,
       env: {
-        ...process.env,
+        ...localRuntimeEnv,
         MATMETRICS_AUTH_BROWSER_BUNDLE_PATH: bundlePath,
       },
     });
@@ -258,11 +265,11 @@ export async function startAuthPasskeyFixture() {
     const wranglerArgs = ['--config', configPath, '--persist-to', stateDir];
     await run('local D1 migration setup', workerBin, [
       'd1', 'migrations', 'apply', databaseName, '--local', ...wranglerArgs,
-    ], { cwd: tempDir, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+    ], { cwd: tempDir, env: localRuntimeEnv });
 
     const workerProcess = startProcess(workerBin, [
       'dev', '--local', '--ip', '127.0.0.1', '--port', String(workerPort), ...wranglerArgs,
-    ], { cwd: tempDir, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+    ], { cwd: tempDir, env: localRuntimeEnv });
     processes.push(workerProcess);
     await waitFor('local Auth Worker', async () => {
       const response = await fetch(`${authWorkerUrl}/healthz`);
@@ -271,6 +278,9 @@ export async function startAuthPasskeyFixture() {
 
     const frontendEnv = {
       ...process.env,
+      HOME: tempDir,
+      XDG_CONFIG_HOME: path.join(tempDir, 'xdg-config'),
+      WRANGLER_LOG_PATH: path.join(tempDir, 'wrangler.log'),
       CLOUDFLARE_AUTH_WORKER_URL: authWorkerUrl,
       NEXT_PUBLIC_BETTER_AUTH_ENABLED: 'true',
       NEXT_PUBLIC_EMAIL_PASSWORD_SIGNUP_ENABLED: 'true',
