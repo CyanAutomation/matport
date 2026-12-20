@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { evaluateMappingPreflight } from './identity-pilot-preflight.mjs';
 
 const matportRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT || path.join(matportRoot, '..', 'matmetrics'));
@@ -16,6 +17,24 @@ const syntheticUsers = [
   { id: 'synthetic-split-user-b', name: 'Synthetic Account B', email: 'split-b@example.test' },
   { id: 'synthetic-split-user-c', name: 'Synthetic Account C', email: 'split-c@example.test' },
 ];
+
+test('mapping preflight rejects malformed count values', () => {
+  const validCounts = {
+    subject_mapping_count: 1,
+    canonical_app_mapping_count: 1,
+    exact_mapping_count: 1,
+    canonical_app_user_count: 1,
+  };
+  assert.equal(evaluateMappingPreflight([validCounts]).ready, true);
+
+  for (const malformed of [true, '1', [1], null, Number.NaN, Number.POSITIVE_INFINITY, 1.5, -1]) {
+    assert.equal(
+      evaluateMappingPreflight([{ ...validCounts, exact_mapping_count: malformed }]).ready,
+      false,
+      `malformed count ${String(malformed)} must not produce READY`,
+    );
+  }
+});
 
 function sql(value) {
   return `'${String(value).replaceAll("'", "''")}'`;

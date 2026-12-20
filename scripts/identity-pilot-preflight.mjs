@@ -30,8 +30,10 @@ export function buildMappingPreflightQuery(canonicalId) {
 
 export function evaluateMappingPreflight(rows) {
   if (!Array.isArray(rows) || rows.length !== 1) return { ready: false };
-  const counts = Object.fromEntries(COUNT_FIELDS.map((field) => [field, Number(rows[0]?.[field])]));
-  if (Object.values(counts).some((value) => !Number.isSafeInteger(value) || value < 0)) return { ready: false };
+  const counts = Object.fromEntries(COUNT_FIELDS.map((field) => [field, rows[0]?.[field]]));
+  if (Object.values(counts).some((value) => typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) {
+    return { ready: false };
+  }
   return {
     ready: COUNT_FIELDS.every((field) => counts[field] === 1),
     counts,
