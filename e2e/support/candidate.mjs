@@ -8,9 +8,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
 
 const root = path.resolve(import.meta.dirname, '../..');
-async function run(command, args) {
+async function run(command, args, env = process.env) {
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd: root, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+    const child = spawn(command, args, {
+      cwd: root,
+      stdio: 'ignore',
+      env,
+    });
     child.once('error', () => reject(new Error('Could not start local candidate setup')));
     child.once('exit', code => code === 0 ? resolve() : reject(new Error('Local candidate setup failed')));
   });
@@ -40,14 +44,22 @@ async function sqliteFiles(dir) {
   return result;
 }
 
-export async function startCandidate(fixture) {
+export async function startCandidate(fixture, { enableKeikoExchange = false } = {}) {
   const dir = path.join(fixture.tempDir, 'matport');
   await import('node:fs/promises').then(fs => fs.mkdir(dir));
   const bundle = path.join(dir, 'worker.mjs');
   const config = path.join(dir, 'wrangler.json');
   const state = path.join(dir, 'state');
   const name = 'matport-handoff-fixture';
+  const localUrl = `http://127.0.0.1:${await port()}`;
   const seedToken = randomBytes(32).toString('base64url');
+  const localEnv = {
+    ...process.env,
+    HOME: dir,
+    XDG_CONFIG_HOME: path.join(dir, 'xdg-config'),
+    WRANGLER_LOG_PATH: path.join(dir, 'wrangler.log'),
+    WRANGLER_SEND_METRICS: 'false',
+  };
   const wrangler = path.join(root, 'node_modules/.bin/wrangler');
   await run(path.join(root, 'node_modules/.bin/esbuild'), [
     path.join(root, 'e2e/candidate-worker.ts'), '--bundle', '--platform=browser', '--format=esm',
@@ -55,18 +67,21 @@ export async function startCandidate(fixture) {
   ]);
   await writeFile(config, JSON.stringify({
     name, main: bundle, compatibility_date: '2026-12-05', compatibility_flags: ['nodejs_compat'],
-    vars: { ENVIRONMENT: 'development', AUTH_EMAIL_MODE: 'local-fake', AUTH_PUBLIC_URL: fixture.appOrigin,
-      AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId, AUTH_ISSUER: fixture.appOrigin,
+    vars: { ENVIRONMENT: 'development', AUTH_EMAIL_MODE: 'local-fake',
+      AUTH_PUBLIC_URL: enableKeikoExchange ? localUrl : fixture.appOrigin,
+      AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId,
+      AUTH_ISSUER: enableKeikoExchange ? localUrl : fixture.appOrigin,
       AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl,
-      AUTH_PASSKEY_ENROLMENT_ENABLED: 'true', TEST_SEED_TOKEN: seedToken },
+      AUTH_PASSKEY_ENROLMENT_ENABLED: 'true',
+      AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: enableKeikoExchange ? 'true' : 'false',
+      TEST_SEED_TOKEN: seedToken },
     d1_databases: [{ binding: 'DB', database_name: name, database_id: '00000000-0000-0000-0000-000000000002', migrations_dir: path.join(root, 'migrations') }],
   }));
   await writeFile(path.join(dir, '.dev.vars'), `BETTER_AUTH_SECRET=${randomBytes(32).toString('base64url')}\n`, { mode: 0o600 });
   const args = ['--config', config, '--persist-to', state];
-  await run(wrangler, ['d1', 'migrations', 'apply', name, '--local', ...args]);
-  const localUrl = `http://127.0.0.1:${await port()}`;
+  await run(wrangler, ['d1', 'migrations', 'apply', name, '--local', ...args], localEnv);
   const child = spawn(wrangler, ['dev', '--local', '--ip', '127.0.0.1', '--port', new URL(localUrl).port, ...args], {
-    cwd: dir, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+    cwd: dir, stdio: 'ignore', env: localEnv,
   });
   let exited = false;
   child.once('exit', () => { exited = true; });
