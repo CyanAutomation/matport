@@ -49,7 +49,7 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
   ];
   const matmetricsAppFixture = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
   for (const source of [matmetricsSchema, matmetricsTrigger, matmetricsAppData, ...matportSchema, matmetricsAppFixture, wrangler]) {
-    await assert.doesNotReject(readFile(source), `Missing local rehearsal input: ${source}`);
+    await assert.doesNotReject(() => readFile(source), `Missing local rehearsal input: ${source}`);
   }
 
   const tempRoot = await mkdtemp(path.join(tmpdir(), 'matport-identity-split-'));
@@ -198,6 +198,9 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
       assert.ok(legacy.users.some((user) => user.id === mapping.app_user_id));
     }
 
+    await execute(databases.app,
+      `INSERT INTO app_users(id,created_at,updated_at) VALUES ('synthetic-other-app-user',${now},${now});`,
+    );
     const conflict = await execute(databases.app,
       `INSERT INTO auth_identities(id,app_user_id,provider,provider_subject,created_at) VALUES ('synthetic-conflicting-link','synthetic-other-app-user','better-auth',${sql(syntheticUsers[0].id)},${now});`,
       { expectFailure: true },
