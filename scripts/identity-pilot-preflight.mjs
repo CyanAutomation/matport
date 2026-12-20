@@ -100,6 +100,7 @@ export async function runMappingPreflight({ canonicalId, mode, database, cwd, co
       maxBuffer: 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+      timeout: 60_000,
     });
     if (result.error || result.status !== 0) throw new Error('The read-only D1 query did not complete.');
     return evaluateMappingPreflight(parseWranglerRows(result.stdout));

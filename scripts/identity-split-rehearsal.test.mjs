@@ -122,6 +122,7 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
       encoding: 'utf8',
       maxBuffer: 1024 * 1024,
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30_000,
     });
     return { ready: result.status === 0, exitCode: result.status, output: `${result.stdout || ''}${result.stderr || ''}` };
   };
