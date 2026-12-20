@@ -529,7 +529,8 @@ test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and
           });
         }
         mappingGateCount += 1;
-        return routeDispatcher.GET(request);
+        const handler = routeDispatcher[request.method] ?? routeDispatcher.GET;
+        return handler(request);
       } finally {
         db.close();
       }
@@ -658,6 +659,7 @@ test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and
     assert.equal(sessionsAfterRollback.status, 200);
     routeResponseSnapshots.push(await snapshotResponse(sessionsAfterRollback));
     const sessionsAfterRollbackBody = await sessionsAfterRollback.json();
+    assert.equal(sessionsAfterRollbackBody.sessions.length, 1, 'sessions list must have exactly one entry after rollback');
     assert.equal(sessionsAfterRollbackBody.sessions[0].id, sessionId);
     assert.equal(sessionsAfterRollbackBody.sessions[0].keikoRevision, 2);
     const identityFile = await findLocalDatabaseFile(identityState, {
