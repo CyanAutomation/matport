@@ -105,6 +105,27 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
     return resultBatches(result.stdout);
   };
   const query = async (database, statement) => (await execute(database, statement))[0] || [];
+  const pilotPreflight = (canonicalId) => {
+    const result = spawnSync(process.execPath, [
+      path.join(matportRoot, 'scripts/identity-pilot-preflight.mjs'),
+      '--local', '--database', databases.app,
+      '--config', configPath,
+      '--persist-to', statePath,
+      '--wrangler', wrangler,
+    ], {
+      cwd: matportRoot,
+      env: {
+        ...process.env,
+        MATPORT_PILOT_CANONICAL_ID: canonicalId,
+        WRANGLER_SEND_METRICS: 'false',
+      },
+      encoding: 'utf8',
+      maxBuffer: 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 30_000,
+    });
+    return { ready: result.status === 0, exitCode: result.status, output: `${result.stdout || ''}${result.stderr || ''}` };
+  };
   const readSnapshot = async (database, tables) => {
     const fields = tables.map(({ name, from, select }) => `COALESCE((SELECT json_group_array(json_object(${select})) FROM ${from || name}), '[]') AS ${name}`).join(',\n');
     const snapshot = parseJsonArrays(await query(database, `SELECT ${fields};`), tables.map(({ name }) => name));
@@ -198,6 +219,37 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
       assert.ok(legacy.users.some((user) => user.id === mapping.app_user_id));
     }
 
+    const preflightBefore = await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]);
+    for (const user of syntheticUsers) {
+      const result = await pilotPreflight(user.id);
+      assert.equal(result.ready, true, 'one exact synthetic canonical mapping passes the pilot gate');
+      assert.match(result.output, /READY: exactly one canonical MatMetrics app-user mapping is present/);
+      assert.equal(result.output.includes(user.id), false, 'preflight output must not reveal the canonical ID');
+    }
+
+    const missingUser = syntheticUsers[1];
+    const missingMapping = mappingsFromMatPort.find((mapping) => mapping.provider_subject === missingUser.id);
+    await execute(databases.app, `DELETE FROM auth_identities WHERE provider='better-auth' AND provider_subject=${sql(missingUser.id)};`);
+    const missingBeforePreflight = await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]);
+    const missingPreflight = await pilotPreflight(missingUser.id);
+    assert.equal(missingPreflight.ready, false, 'a missing mapping blocks the pilot');
+    assert.equal(missingPreflight.exitCode, 1);
+    assert.match(missingPreflight.output, /BLOCKED: mapping is missing or conflicting/);
+    assert.equal(missingPreflight.output.includes(missingUser.id), false, 'blocked output must not reveal the canonical ID');
+    assert.deepEqual(await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]), missingBeforePreflight, 'a blocked preflight does not repair or create mappings');
+    await execute(databases.app, mappingSql(missingMapping));
+
+    const conflictUser = syntheticUsers[0];
+    const conflictingMapping = mappingsFromMatPort.find((mapping) => mapping.provider_subject === conflictUser.id);
     await execute(databases.app,
       `INSERT INTO app_users(id,created_at,updated_at) VALUES ('synthetic-other-app-user',${now},${now});`,
     );
@@ -206,6 +258,30 @@ test('splits canonical identities from MatMetrics app mappings and reconciles ro
       { expectFailure: true },
     );
     assert.match(conflict, /IDENTITY_MAPPING_CONFLICT/, 'conflicting provider links must fail with a clear error');
+    await execute(databases.app,
+      `UPDATE auth_identities SET app_user_id='synthetic-other-app-user' WHERE provider='better-auth' AND provider_subject=${sql(conflictUser.id)};`,
+    );
+    const conflictBeforePreflight = await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]);
+    const conflictPreflight = await pilotPreflight(conflictUser.id);
+    assert.equal(conflictPreflight.ready, false, 'a mapping attached to a different app user blocks the pilot');
+    assert.equal(conflictPreflight.exitCode, 1);
+    assert.match(conflictPreflight.output, /BLOCKED: mapping is missing or conflicting/);
+    assert.equal(conflictPreflight.output.includes(conflictUser.id), false, 'conflict output must not reveal the canonical ID');
+    assert.deepEqual(await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]), conflictBeforePreflight, 'a blocked conflict preflight does not change app-user rows');
+    await execute(databases.app,
+      `UPDATE auth_identities SET app_user_id=${sql(conflictingMapping.app_user_id)} WHERE provider='better-auth' AND provider_subject=${sql(conflictUser.id)};`,
+    );
+    await execute(databases.app, "DELETE FROM app_users WHERE id='synthetic-other-app-user';");
+    assert.deepEqual(await readSnapshot(databases.app, [
+      { name: 'app_users', select: appUserFields },
+      { name: 'mappings', from: 'auth_identities', select: mappingFields },
+    ]), preflightBefore, 'local pilot preflight checks leave valid synthetic mappings unchanged');
 
     // The sole writer changes the account after the switch. Freeze it before
     // rollback, then replay only canonical mapping IDs into MatMetrics.

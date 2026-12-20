@@ -10,6 +10,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import test from 'node:test';
+import { buildMappingPreflightQuery, evaluateMappingPreflight } from '../scripts/identity-pilot-preflight.mjs';
 import { startCandidate } from './support/candidate.mjs';
 import { createBrowserRouteLifecycle } from './support/browser-route-lifecycle.mjs';
 import {
@@ -522,8 +523,8 @@ test('rehearses MatPort identity backfill, MatMetrics routes, Keiko gateway, and
       const { DatabaseSync } = await import('node:sqlite');
       const db = new DatabaseSync(dbPath, { readOnly: true });
       try {
-        const rows = db.prepare("SELECT app_user_id FROM auth_identities WHERE provider='better-auth' AND provider_subject=?").all(canonicalId);
-        if (rows.length !== 1 || rows[0].app_user_id !== canonicalId) {
+        const preflight = evaluateMappingPreflight(db.prepare(buildMappingPreflightQuery(canonicalId)).all());
+        if (!preflight.ready) {
           return new Response(JSON.stringify({ error: 'Canonical app-user mapping is unavailable' }), {
             status: 409, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
           });

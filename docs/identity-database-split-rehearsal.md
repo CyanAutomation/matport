@@ -69,7 +69,7 @@ The end-to-end test uses the same three ownership roles with disposable local D1
 
 The latest local Node 26 run passed on the three pinned revisions above. It verified one email-verified `@example.test` account with one public virtual-passkey record, the same canonical app-user ID before and after MatPort sign-in, one pre-existing synthetic Keiko session, MatMetrics preferences, and one profile name update after the app-route switch. The Node 24 three-D1 fixture also passed with three synthetic identities. The values and D1 files are regenerated on each run.
 
-The end-to-end mapping preflight is test-only: it refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this rehearsal does not add a runtime mapping lookup to product routes.
+The route harness refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this does not add a runtime mapping lookup to product routes.
 
 After the application route has switched to MatPort identity, the browser changes the synthetic profile through MatPort's existing user-update endpoint. The route-only rollback phase briefly freezes MatPort profile updates, replays the original mapping twice, and calls MatMetrics' actual route dispatcher again. It verifies the changed profile remains in MatPort under the same canonical ID, the MatMetrics preferences and existing Keiko session remain attached to that ID, the legacy profile did not become a second write, and MatPort remains the writable identity store. No writer handback is implemented or rehearsed.
 
@@ -78,6 +78,32 @@ After the application route has switched to MatPort identity, the browser change
 The default is route-only rollback: briefly freeze MatPort identity writes, reconcile and verify MatMetrics' canonical app-user mappings, return the application route to MatMetrics, then resume MatPort writes. MatMetrics continues to resolve identity through MatPort. This gives the application a way back without switching database writers twice. The rehearsal verifies the changed profile through the original mapping and verifies that MatPort can write again after reconciliation.
 
 Do not rehearse a writer handback as part of the default rollback. Rehearse that separate path only if MatMetrics must take over identity writes because MatPort is unavailable. The handback needs its own freeze, change reconciliation, mapping validation, and single-writer checks before MatMetrics is allowed to write. Until that contingency is designed and passes, an identity-store outage calls for recovery forward; it does not authorize concurrent writers.
+
+## One-account pilot readiness
+
+Preparation does not change live routing or run a remote preflight. The current documented MatMetrics sign-in origin is `https://matmetrics-teal.vercel.app`; its WebAuthn relying-party ID is `matmetrics-teal.vercel.app`. Keep both values unchanged. Before any separately approved pilot, recheck the browser origin, active sign-in route, and RP ID. Stop if they do not match exactly.
+
+The operator preflight in `scripts/identity-pilot-preflight.mjs` is read-only. It requires exactly one `better-auth` mapping with both `provider_subject` and `app_user_id` equal to the supplied canonical ID, and requires the matching `app_users` row. It returns exit code `0` when ready, `1` for a missing or conflicting mapping, or `2` when the query cannot complete. It prints no account ID and does not repair, insert, or delete rows. Treat every nonzero result as a pilot blocker. Run the local synthetic coverage with `npm run test:identity-split`; it checks ready, missing, and conflicting states against a disposable local D1.
+
+For a future separately approved one-account pilot, run the remote form from the MatMetrics data Worker directory, using its installed Wrangler and `wrangler.jsonc`. Enter the approved canonical ID through a non-logged prompt or protected operator shell; do not put it in shared logs or a command transcript:
+
+```sh
+cd "$MATMETRICS_CHECKOUT/workers/matmetrics-data"
+read -r -s -p 'Approved canonical ID: ' MATPORT_PILOT_CANONICAL_ID; printf '\n'
+export MATPORT_PILOT_CANONICAL_ID
+node "$MATPORT_CHECKOUT/scripts/identity-pilot-preflight.mjs" --remote --database matmetrics-data
+unset MATPORT_PILOT_CANONICAL_ID
+```
+
+This command submits one fixed `SELECT` with `--remote`. Do not continue the pilot unless it returns `READY`. A blocked or failed query leaves the app route where it is and requires investigation through a separate approved process; the preflight itself must not create or repair a mapping.
+
+Before any approved route change, the one-account recovery checklist is:
+
+1. Confirm the account can sign in at the unchanged origin and that the returned canonical ID is the expected account. Confirm the MatMetrics app mapping and existing preferences resolve to that same ID.
+2. Confirm the account's existing verified recovery channel is reachable through the supported recovery path. Check that the recovery link is single-use, that a completed credential reset invalidates the prior session, and that a fresh sign-in still resolves to the same canonical ID. Stop if recovery availability or session revocation is unclear. The synthetic fake-inbox run proves local recovery behavior only; this pilot preparation does not contact a real mailbox.
+3. Confirm the existing Keiko session remains readable through MatMetrics' server-side gateway and that no downstream token appears in browser responses. Check an unrelated synthetic/account canary to confirm its data is not returned.
+
+If route-only rollback is needed after a separately approved pilot starts, briefly freeze MatPort identity writes, verify the canonical mapping and app-user row, return only the application route to MatMetrics, and verify the same account's updated profile and existing data under the original ID. Resume MatPort writes after the route check. MatPort remains the sole identity writer throughout; do not hand writes back as part of this rollback. If the mapping is missing or conflicting, stop and keep the current route until a separately approved reconciliation is complete.
 
 ## Limits
 
