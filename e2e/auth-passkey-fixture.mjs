@@ -156,10 +156,10 @@ function createFakeInbox() {
           candidate.to === email && subjectPattern.test(candidate.subject)
         );
         if (message) {
-          const rawLink = message.text.match(/https:\/\/matmetrics-teal\.vercel\.app\/[^\s<>"']+/)?.[0];
+          const rawLink = message.text.match(/https?:\/\/[^\s<>"']+/)?.[0];
           if (!rawLink) throw new Error('Fake inbox received an email without a same-origin link');
           const link = new URL(rawLink);
-          if (link.origin !== APP_ORIGIN) throw new Error('Fake inbox received a link outside the fixture origin');
+          if (link.origin !== APP_ORIGIN) throw new Error('Fake inbox received a link from an unexpected origin: ' + link.origin);
           return link.href;
         }
         await delay(25);
