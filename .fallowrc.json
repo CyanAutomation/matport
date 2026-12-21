@@ -1,0 +1,5 @@
+{
+  "$schema": "./node_modules/fallow/schema.json",
+  "entry": ["src/index.ts", "rehearsal/worker.ts", "rehearsal/pilot-worker.ts", "scripts/*.mjs", "e2e/*.test.mjs"],
+  "ignorePatterns": [".wrangler/**", "dist/**", "coverage/**"]
+}

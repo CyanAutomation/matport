@@ -18,7 +18,9 @@
     "test:identity-split": "node --test scripts/identity-split-rehearsal.test.mjs",
     "test:passkey-handoff": "node --test e2e/handoff.test.mjs",
     "db:migrate:local": "wrangler d1 migrations apply matport-local --local",
-    "seed:local": "node scripts/seed-local.mjs"
+    "seed:local": "node scripts/seed-local.mjs",
+    "fallow:audit": "fallow audit --gate new-only",
+    "fallow:staged": "fallow audit --staged --gate new-only"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",
@@ -29,6 +31,7 @@
     "@cloudflare/vitest-plugin": "1.10.4",
     "@types/node": "26.6.11",
     "esbuild": "0.28.2",
+    "fallow": "3.59.0",
     "playwright": "1.65.2",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
