@@ -1,0 +1,36 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "matport-auth-pilot",
+  "main": "rehearsal/pilot-worker.ts",
+  "compatibility_date": "2026-12-05",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ENVIRONMENT": "pilot",
+    "AUTH_PUBLIC_URL": "https://matport-auth-pilot.example.workers.dev",
+    "AUTH_FRONTEND_ORIGIN": "https://matmetrics-pilot.example.vercel.app",
+    "AUTH_RP_ID": "example.vercel.app",
+    "AUTH_ISSUER": "https://matport-auth-pilot.example.workers.dev",
+    "AUTH_AUDIENCE": "matmetrics-api",
+    "AUTH_SIGNUP_ENABLED": "true",
+    "AUTH_PASSKEY_ENROLMENT_ENABLED": "false",
+    "AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED": "true",
+    "AUTH_PILOT_EMAIL": "synthetic-pilot@example.test",
+    "AUTH_PILOT_EXPIRES_AT": "SET_AT_DEPLOY",
+  },
+  "observability": {
+    "logs": { "enabled": false, "invocation_logs": false, "persist": false },
+  },
+  "secrets": {
+    "required": ["BETTER_AUTH_SECRET", "PILOT_INBOX_TOKEN"],
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "matport-auth-pilot",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "rehearsal/migrations",
+    },
+  ],
+}

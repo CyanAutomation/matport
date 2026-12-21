@@ -227,4 +227,13 @@ export function createLocalOnlyWorker(environment: AuthEnvironment) {
   return createWorker(environment, createFakeEmailAdapter());
 }
 
-export default createLocalOnlyWorker(env as AuthEnvironment) as ExportedHandler<Env>;
+// The pilot entrypoint imports createWorker from this module. Keep this
+// module's default export inert in pilot mode so the local-only fake email
+// adapter is never instantiated by the hosted pilot bundle.
+const defaultWorker = String(env.ENVIRONMENT) === 'pilot'
+  ? {
+      fetch: () => new Response(null, { status: 404, headers: NO_STORE_HEADERS }),
+    }
+  : createLocalOnlyWorker(env as AuthEnvironment);
+
+export default defaultWorker as ExportedHandler<Env>;

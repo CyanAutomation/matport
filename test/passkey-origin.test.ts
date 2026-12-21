@@ -26,4 +26,17 @@ describe('passkey origin configuration', () => {
   ])('rejects invalid origin or RP settings: %o', (override) => {
     expect(() => getAuthOriginConfiguration({ ...config, ...override })).toThrow();
   });
+
+  it('accepts exact HTTPS origins for an isolated pilot hostname', () => {
+    expect(getAuthOriginConfiguration({
+      ENVIRONMENT: 'pilot',
+      AUTH_PUBLIC_URL: 'https://matport-pilot.scheimann.workers.dev',
+      AUTH_FRONTEND_ORIGIN: 'https://matport-pilot.scheimann.workers.dev',
+      AUTH_RP_ID: 'scheimann.workers.dev',
+    })).toMatchObject({
+      publicUrl: 'https://matport-pilot.scheimann.workers.dev',
+      trustedOrigins: ['https://matport-pilot.scheimann.workers.dev'],
+      rpId: 'scheimann.workers.dev',
+    });
+  });
 });
