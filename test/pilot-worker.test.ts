@@ -148,4 +148,17 @@ describe('isolated pilot Worker', () => {
     ).bind(Date.now()).first<{ count: number }>();
     expect(expiredCount?.count).toBe(0);
   });
+
+  it('checks inbox method before revealing token validity', async () => {
+    const invalidToken = await worker.fetch(pilotRequest('/__pilot/mailbox', {
+      method: 'POST',
+      authorization: 'Bearer 00000000000000000000000000000000',
+    }), pilotEnvironment);
+    const validToken = await worker.fetch(pilotRequest('/__pilot/mailbox', {
+      method: 'POST',
+      authorization: `Bearer ${inboxToken}`,
+    }), pilotEnvironment);
+    expect(invalidToken.status).toBe(405);
+    expect(validToken.status).toBe(405);
+  });
 });

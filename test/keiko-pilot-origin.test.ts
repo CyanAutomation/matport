@@ -153,8 +153,16 @@ describe('staging-only Keiko exchange', () => {
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
     const envelope = await response.json() as { token: string; expiresAt: number; scopes: string[] };
     expect(envelope).toMatchObject({ token: 'pilot-keiko-token', scopes: ['sessions:read'] });
-    expect(envelope.expiresAt - Math.floor(Date.now() / 1000)).toBe(300);
     expect(auth.api.signJWT).toHaveBeenCalledOnce();
+    const signingCall = vi.mocked(auth.api.signJWT).mock.calls[0]![0] as unknown as {
+      body: {
+        payload: { iat: number; exp: number };
+        overrideOptions: { jwt: { expirationTime: string } };
+      };
+    };
+    expect(signingCall.body.payload.exp - signingCall.body.payload.iat).toBe(300);
+    expect(signingCall.body.overrideOptions.jwt.expirationTime).toBe('5m');
+    expect(envelope.expiresAt).toBe(signingCall.body.payload.exp);
   });
 
   it('does not enable the staging entry point in production', async () => {

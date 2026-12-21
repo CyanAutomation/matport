@@ -22,10 +22,9 @@ const RECOVERY_ENDPOINTS = new Set([
 ]);
 
 function constantTimeEqual(left: string, right: string): boolean {
-  if (!left || left.length !== right.length) return false;
-  let difference = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  let difference = left.length ^ right.length;
+  for (let index = 0; index < 128; index += 1) {
+    difference |= (left.charCodeAt(index) || 0) ^ (right.charCodeAt(index) || 0);
   }
   return difference === 0;
 }
@@ -109,16 +108,16 @@ export function createPilotWorker() {
       }
 
       if (url.pathname === '/__pilot/mailbox') {
-        const authorization = request.headers.get('authorization') ?? '';
-        const bearer = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(authorization);
-        if (!bearer || !constantTimeEqual(bearer[1]!, environment.PILOT_INBOX_TOKEN)) {
-          return new Response(null, { status: 401, headers: NO_STORE_HEADERS });
-        }
         if (request.method !== 'GET') {
           return new Response(null, {
             status: 405,
             headers: { ...NO_STORE_HEADERS, Allow: 'GET' },
           });
+        }
+        const authorization = request.headers.get('authorization') ?? '';
+        const bearer = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(authorization);
+        if (!bearer || !constantTimeEqual(bearer[1]!, environment.PILOT_INBOX_TOKEN)) {
+          return new Response(null, { status: 401, headers: NO_STORE_HEADERS });
         }
         const now = Date.now();
         await environment.DB.prepare(
