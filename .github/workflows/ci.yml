@@ -126,3 +126,43 @@ jobs:
           "$NODE24_BIN/node" --test scripts/identity-split-rehearsal.test.mjs
         env:
           MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
+
+  fallow-advisory:
+    name: Fallow changed-code audit (advisory)
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm install --global npm@11.19.1
+      - run: npm ci --ignore-scripts
+      - name: Audit new findings
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          base="$(git merge-base HEAD "$PR_BASE_SHA")"
+          printf 'Fallow merge base: `%s`\n' "$base" >> "$GITHUB_STEP_SUMMARY"
+          if npm run fallow:audit -- --base "$base"; then
+            printf 'Fallow verdict: pass\n' >> "$GITHUB_STEP_SUMMARY"
+          else
+            status=$?
+            if [[ "$status" == 1 ]]; then
+              printf 'Fallow verdict: introduced findings (see audit output).\n' >> "$GITHUB_STEP_SUMMARY"
+            else
+              printf 'Fallow audit could not complete (exit %s).\n' "$status" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            exit "$status"
+          fi
