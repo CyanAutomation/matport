@@ -6,6 +6,7 @@ const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
 const KEIKO_AUDIENCE = 'keiko-dojo-api';
 const KEIKO_READ_SCOPE = 'sessions:read';
 const LOCAL_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]']);
+const MAX_PILOT_DURATION_MS = 24 * 60 * 60 * 1000;
 
 function isLoopbackHttpOrigin(value: string): boolean {
   try {
@@ -16,6 +17,63 @@ function isLoopbackHttpOrigin(value: string): boolean {
   }
 }
 
+/** The default Worker exchange is restricted to loopback development. */
+export function isKeikoTokenExchangeEnabled(
+  environment: Pick<
+    AuthEnvironment,
+    | 'ENVIRONMENT'
+    | 'AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED'
+    | 'AUTH_PUBLIC_URL'
+    | 'AUTH_ISSUER'
+  >,
+): boolean {
+  return (
+    environment.ENVIRONMENT === 'development' &&
+    environment.AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED === 'true' &&
+    isLoopbackHttpOrigin(environment.AUTH_PUBLIC_URL) &&
+    isLoopbackHttpOrigin(environment.AUTH_ISSUER)
+  );
+}
+
+/** The hosted pilot is short-lived and confined to one exact Workers.dev origin. */
+export function isPilotKeikoTokenExchangeEnabled(
+  environment: Pick<
+    AuthEnvironment,
+    | 'ENVIRONMENT'
+    | 'AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED'
+    | 'AUTH_PUBLIC_URL'
+    | 'AUTH_ISSUER'
+    | 'AUTH_PILOT_EXPIRES_AT'
+  >,
+  now = Date.now(),
+): boolean {
+  if (
+    environment.ENVIRONMENT !== 'pilot' ||
+    environment.AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED !== 'true'
+  ) return false;
+  let publicUrl: URL;
+  let issuer: URL;
+  try {
+    publicUrl = new URL(environment.AUTH_PUBLIC_URL);
+    issuer = new URL(environment.AUTH_ISSUER);
+  } catch {
+    return false;
+  }
+  const expiresAt = Date.parse(environment.AUTH_PILOT_EXPIRES_AT ?? '');
+  const expiryWindow = expiresAt - now;
+  return (
+    publicUrl.origin === environment.AUTH_PUBLIC_URL &&
+    publicUrl.protocol === 'https:' &&
+    publicUrl.port === '' &&
+    /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+workers\.dev$/i.test(publicUrl.hostname) &&
+    issuer.origin === environment.AUTH_ISSUER &&
+    issuer.origin === publicUrl.origin &&
+    Number.isFinite(expiresAt) &&
+    expiryWindow > 0 &&
+    expiryWindow <= MAX_PILOT_DURATION_MS
+  );
+}
+
 function exchangeNotFoundResponse(): Response {
   return Response.json(
     { code: 'NOT_FOUND', message: 'Not found' },
@@ -23,20 +81,13 @@ function exchangeNotFoundResponse(): Response {
   );
 }
 
-export async function handleKeikoTokenExchange(
+async function exchangeKeikoToken(
   request: Request,
   auth: ReturnType<typeof createAuth>,
   environment: AuthEnvironment,
   trustedOrigins: string[],
+  allowedEmail?: string,
 ): Promise<Response> {
-  if (
-    environment.ENVIRONMENT !== 'development' ||
-    environment.AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED !== 'true' ||
-    !isLoopbackHttpOrigin(environment.AUTH_PUBLIC_URL) ||
-    !isLoopbackHttpOrigin(environment.AUTH_ISSUER)
-  ) {
-    return exchangeNotFoundResponse();
-  }
   if (request.method !== 'POST') {
     return Response.json(
       { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' },
@@ -201,6 +252,16 @@ export async function handleKeikoTokenExchange(
       { status: 403, headers: NO_STORE_HEADERS },
     );
   }
+  if (
+    allowedEmail &&
+    (typeof session.user.email !== 'string' ||
+      session.user.email.toLowerCase() !== allowedEmail.toLowerCase())
+  ) {
+    return Response.json(
+      { code: 'PILOT_ACCOUNT_REQUIRED', message: 'Exchange is limited to the synthetic pilot account' },
+      { status: 403, headers: NO_STORE_HEADERS },
+    );
+  }
 
   const now = Math.floor(Date.now() / 1000);
   const expiresAt = now + 300;
@@ -233,4 +294,27 @@ export async function handleKeikoTokenExchange(
       { status: 503, headers: NO_STORE_HEADERS },
     );
   }
+}
+
+/** The route in the default Worker stays loopback-only. */
+export async function handleKeikoTokenExchange(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+  environment: AuthEnvironment,
+  trustedOrigins: string[],
+): Promise<Response> {
+  if (!isKeikoTokenExchangeEnabled(environment)) return exchangeNotFoundResponse();
+  return exchangeKeikoToken(request, auth, environment, trustedOrigins);
+}
+
+/** The staging entry point uses isolated keys and accepts only one synthetic account. */
+export async function handlePilotKeikoTokenExchange(
+  request: Request,
+  auth: ReturnType<typeof createAuth>,
+  environment: AuthEnvironment,
+  trustedOrigins: string[],
+  syntheticEmail: string,
+): Promise<Response> {
+  if (!isPilotKeikoTokenExchangeEnabled(environment)) return exchangeNotFoundResponse();
+  return exchangeKeikoToken(request, auth, environment, trustedOrigins, syntheticEmail);
 }

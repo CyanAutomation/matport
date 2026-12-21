@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true,
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "vitest.config.ts", ".wrangler/worker-configuration.d.ts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "rehearsal/pilot-worker.ts", "vitest.config.ts", ".wrangler/worker-configuration.d.ts"],
 }

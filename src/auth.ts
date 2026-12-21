@@ -13,6 +13,7 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_SIGNUP_ENABLED: string;
   AUTH_PASSKEY_ENROLMENT_ENABLED?: string;
   AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED?: string;
+  AUTH_PILOT_EXPIRES_AT?: string;
   AUTH_EMAIL_MODE?: string;
   ENVIRONMENT: string;
 };
@@ -64,9 +65,10 @@ export function getAuthOriginConfiguration(
 ): AuthOriginConfiguration {
   if (
     environment.ENVIRONMENT !== 'development' &&
-    environment.ENVIRONMENT !== 'production'
+    environment.ENVIRONMENT !== 'production' &&
+    environment.ENVIRONMENT !== 'pilot'
   ) {
-    throw new Error('ENVIRONMENT must be explicitly set to development or production');
+    throw new Error('ENVIRONMENT must be explicitly set to development, production or pilot');
   }
   const publicUrlValue = environment.AUTH_PUBLIC_URL?.trim();
   const frontendOriginValue = environment.AUTH_FRONTEND_ORIGIN?.trim();
