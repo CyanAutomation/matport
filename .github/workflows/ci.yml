@@ -48,7 +48,11 @@ jobs:
         working-directory: matmetrics-source
       - run: npm ci
         working-directory: matmetrics-source/workers/matmetrics-auth
-      - run: npx playwright install --with-deps chromium
+      - name: Install Chromium for MatPort handoff tests
+        run: npx --no-install playwright install --with-deps chromium
+      - name: Install Chromium for pinned MatMetrics browser tests
+        run: npx --no-install playwright install chromium
+        working-directory: matmetrics-source
       - run: npm run test:auth:browser
         working-directory: matmetrics-source
       - run: npm run test:passkey-handoff
