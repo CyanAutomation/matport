@@ -28,14 +28,14 @@
     "jose": "6.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.10.4",
-    "@types/node": "26.6.11",
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "fallow": "3.59.0",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "wrangler": "4.173.1"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
