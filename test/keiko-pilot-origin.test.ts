@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthEnvironment, createAuth } from '../src/auth';
 import {
   handleKeikoTokenExchange,
@@ -51,6 +51,14 @@ function fakeAuth(userId: string, email: string) {
 }
 
 describe('staging-only Keiko exchange', () => {
+  beforeEach(() => {
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('keeps the public exchange loopback-only', () => {
     expect(isKeikoTokenExchangeEnabled(pilot)).toBe(false);
     expect(isKeikoTokenExchangeEnabled({
@@ -163,6 +171,21 @@ describe('staging-only Keiko exchange', () => {
     expect(signingCall.body.payload.exp - signingCall.body.payload.iat).toBe(300);
     expect(signingCall.body.overrideOptions.jwt.expirationTime).toBe('5m');
     expect(envelope.expiresAt).toBe(signingCall.body.payload.exp);
+  });
+
+  it('returns not found after the pilot expires without checking credentials', async () => {
+    vi.mocked(Date.now).mockReturnValue(Date.parse(pilot.AUTH_PILOT_EXPIRES_AT));
+    const auth = fakeAuth('pilot-user', 'synthetic-pilot@example.test');
+    const response = await handlePilotKeikoTokenExchange(
+      exchangeRequest(),
+      auth,
+      pilot as AuthEnvironment,
+      [frontendOrigin],
+      'synthetic-pilot@example.test',
+    );
+    expect(response.status).toBe(404);
+    expect(auth.api.verifyJWT).not.toHaveBeenCalled();
+    expect(auth.api.signJWT).not.toHaveBeenCalled();
   });
 
   it('does not enable the staging entry point in production', async () => {
