@@ -151,22 +151,22 @@ jobs:
           cache: npm
       - run: npm install --global npm@11.19.1
       - run: npm ci --ignore-scripts
-      - name: Audit new findings
+      - name: Test Fallow report classification
+        run: node --test scripts/fallow-ci-report.test.mjs
+      - name: Report Fallow verdict
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          base="$(git merge-base HEAD "$PR_BASE_SHA")"
-          printf 'Fallow merge base: `%s`\n' "$base" >> "$GITHUB_STEP_SUMMARY"
-          if npm run fallow:audit -- --base "$base"; then
-            printf 'Fallow verdict: pass\n' >> "$GITHUB_STEP_SUMMARY"
-          else
-            status=$?
-            if [[ "$status" == 1 ]]; then
-              printf 'Fallow verdict: introduced findings (see audit output).\n' >> "$GITHUB_STEP_SUMMARY"
-            else
-              printf 'Fallow audit could not complete (exit %s).\n' "$status" >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit "$status"
+          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
+            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
+            echo '::error::Cannot determine pull request merge base.'
+            exit 2
           fi
+          head=$(git rev-parse HEAD)
+          report=$(mktemp)
+          trap 'rm -f "$report"' EXIT
+          status=0
+          npm run --silent fallow:audit -- --base "$base" --format json > "$report" || status=$?
+          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head"
