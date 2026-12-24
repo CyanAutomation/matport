@@ -312,6 +312,9 @@ async function addVirtualPasskey(browser, fixture, candidate) {
     await page.goto(verificationLink, { waitUntil: 'commit' }).catch(() => {
       throw new Error('Could not open the local synthetic verification link');
     });
+    await page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' }).catch(() => {
+      throw new Error('Could not return to the local MatMetrics app after verification');
+    });
     await page.getByRole('button', { name: 'Open account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: 'Open account menu' }).click();
     await page.getByRole('menuitem', { name: 'Sign In', exact: true }).click();
