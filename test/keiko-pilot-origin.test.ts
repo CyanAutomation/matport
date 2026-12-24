@@ -113,7 +113,7 @@ describe('staging-only Keiko exchange', () => {
       auth,
       pilot as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(401);
     expect(auth.api.verifyJWT).not.toHaveBeenCalled();
@@ -127,20 +127,20 @@ describe('staging-only Keiko exchange', () => {
       auth,
       pilot as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(403);
     expect(auth.api.verifyJWT).not.toHaveBeenCalled();
   });
 
   it('rejects an authenticated non-pilot account', async () => {
-    const auth = fakeAuth('another-user', 'another-user@example.test');
+    const auth = fakeAuth('another-user', 'synthetic-pilot@example.test');
     const response = await handlePilotKeikoTokenExchange(
       exchangeRequest('another-user'),
       auth,
       pilot as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(403);
     expect(auth.api.signJWT).not.toHaveBeenCalled();
@@ -154,7 +154,7 @@ describe('staging-only Keiko exchange', () => {
       auth,
       pilot as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
@@ -181,7 +181,7 @@ describe('staging-only Keiko exchange', () => {
       auth,
       pilot as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(404);
     expect(auth.api.verifyJWT).not.toHaveBeenCalled();
@@ -200,7 +200,7 @@ describe('staging-only Keiko exchange', () => {
         AUTH_ISSUER: 'https://matport.example.test',
       } as AuthEnvironment,
       [frontendOrigin],
-      'synthetic-pilot@example.test',
+      'pilot-user',
     );
     expect(response.status).toBe(404);
     expect(auth.api.verifyJWT).not.toHaveBeenCalled();

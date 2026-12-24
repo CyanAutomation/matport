@@ -20,6 +20,7 @@ const pilotEnvironment = {
   AUTH_PASSKEY_ENROLMENT_ENABLED: 'false',
   AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: 'true',
   AUTH_PILOT_EMAIL: 'synthetic-pilot@example.test',
+  AUTH_PILOT_CANONICAL_ID: 'pilot-user',
   AUTH_PILOT_EXPIRES_AT: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   PILOT_INBOX_TOKEN: inboxToken,
 } as AuthEnvironment & { AUTH_PILOT_EMAIL: string; PILOT_INBOX_TOKEN: string };

@@ -14,11 +14,12 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_PASSKEY_ENROLMENT_ENABLED?: string;
   AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED?: string;
   AUTH_PILOT_EXPIRES_AT?: string;
+  AUTH_PILOT_CANONICAL_ID?: string;
   AUTH_EMAIL_MODE?: string;
   ENVIRONMENT: string;
 };
 
-export type AuthOriginConfiguration = {
+type AuthOriginConfiguration = {
   publicUrl: string;
   trustedOrigins: string[];
   rpId: string;
