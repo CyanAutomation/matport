@@ -21,16 +21,17 @@ The current exact route rehearsal passed on these local implementation refs:
 
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
-| MatPort | `586cd16c51fe12ba2ea723efb43120c4d6bb026d` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
-| MatMetrics | `3e2c0dcd23341bf15611959936ed6e675ad45291` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
-| Keiko Dojo | `e7f832de07b41e9c0853f2329c93fed2ebb113c4` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
+| MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatMetrics | `fe593c672102f1a9aa928a3f02e319d0892a6dab` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
-These refs are local and unpushed. GitHub Actions cannot fetch the local pins
-until they are published. Keiko's local commit retains #93's alternate-issuer
-rejection and adds the approved pilot issuer pair. MatMetrics' local commit
-adds the approved handoff and exact verifier pairs. The browser fixture uses
-the ordinary same-origin sign-in route and server-side handoff; it does not
-explicitly select the candidate Worker.
+These are the exact code refs pinned by the coordinated MatPort #28,
+MatMetrics #1034, and Keiko #95 PRs. The branches are published and open for
+review. Keiko's code retains #93's alternate-issuer rejection and adds the
+approved pilot issuer pair. MatMetrics adds the approved handoff and exact
+verifier pairs. The browser fixture uses the ordinary same-origin sign-in
+route and server-side handoff; it does not explicitly select the candidate
+Worker.
 
 The server gate checks the actual signed app mapping. Existing legacy sessions
 remain readable; the legacy writer guard blocks the enrolled identity in pilot
@@ -40,12 +41,18 @@ Worker. Its issuer/JWKS/audience contract is approved for local implementation
 and testing only. A MatPort session retains MatPort as writer after the
 application route rolls back. Production remains NO-GO.
 
-Use Node 24.22.3 and npm 11.19.1. The test reads the real MatMetrics migrations from a sibling checkout and invokes Wrangler with `--local` for every database operation.
+For `npm run test:identity-split`, use Node 24.22.3 and npm 11.19.1. The test reads the real MatMetrics migrations from a sibling checkout and invokes Wrangler with `--local` for every database operation.
 
 ```sh
 git clone https://github.com/CyanAutomation/matport.git
 git clone https://github.com/CyanAutomation/matmetrics.git
-git -C matmetrics checkout a1b45cf5d46a28767d07ece53e6fb49e914d603e
+git clone https://github.com/CyanAutomation/keiko-dojo.git
+git -C matport fetch origin codex/issuer-handoff-20261224
+git -C matport checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
+git -C matmetrics fetch origin codex/issuer-handoff-20261224
+git -C matmetrics checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
+git -C keiko-dojo fetch origin codex/issuer-handoff-20261224
+git -C keiko-dojo checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
 cd matport
 npm ci
 MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
@@ -117,12 +124,13 @@ remains default-off.
 The related locked checks passed on the local implementation refs: MatPort
 `npm test` (6 files, 42 tests), `npm run test:identity-split` (2/2 with three
 synthetic identities), dry-run build, typecheck, and local D1 migration check;
-MatMetrics `npm run verify` (1,255 app tests, 38 Auth Worker tests, typechecks,
-production build, and Go tests); Keiko `npm test` (15 files, 138 tests),
-typecheck, contract check, and dependency audit. Fallow details are in the
-issuer contract. The Go 1.26.0 toolchain was used from a checksum-verified
-user-local `/tmp` install because the environment's `/usr/bin/go` is a
-different CLI.
+MatMetrics' full `npm run verify` (1,255 app tests, 38 Auth Worker tests,
+typechecks, production build, and Go tests) before the Fallow-only refactor,
+then 14 handoff, verifier, gateway, and route tests plus typecheck on the
+refactored PR head; Keiko `npm test` (15 files, 138 tests), typecheck, contract
+check, and dependency audit. Fallow details are in the issuer contract. The
+Go 1.26.0 toolchain was used from a checksum-verified user-local install
+because the environment's `/usr/bin/go` is a different CLI.
 
 The route harness refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this does not add a runtime mapping lookup to product routes.
 

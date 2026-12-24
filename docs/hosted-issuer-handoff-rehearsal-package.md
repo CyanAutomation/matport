@@ -6,12 +6,13 @@ package scopes a separate hosted rehearsal only. It does not authorize
 provisioning, production deployment, live alias changes, production variables,
 or real email.
 
-The exact local cross-repository route rehearsal passed on MatPort
-`586cd16c51fe12ba2ea723efb43120c4d6bb026d`, MatMetrics
-`3e2c0dcd23341bf15611959936ed6e675ad45291`, and Keiko
-`e7f832de07b41e9c0853f2329c93fed2ebb113c4`. These implementation refs are
-local and unpushed. Hosted behavior, resource bindings, and the hosted D1
-count-lag preflight have not been exercised.
+The exact local cross-repository route rehearsal passed on MatPort code
+`beea94c36de2908c652c187c7f164d603f83b2a2`, MatMetrics
+`fe593c672102f1a9aa928a3f02e319d0892a6dab`, and Keiko
+`ec490edd0aaf90753edb15e505e0576e374786ad`. These code refs are published in
+MatPort #28, MatMetrics #1034, and Keiko #95 for review. Hosted behavior,
+resource bindings, and the hosted D1 count-lag preflight have not been
+exercised.
 
 ## Purpose and boundary
 

@@ -157,9 +157,9 @@ identity writer back from MatPort.
 
 | Repository | Local implementation ref | Reviewed main ref |
 | --- | --- | --- |
-| MatPort | `586cd16c51fe12ba2ea723efb43120c4d6bb026d` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
-| MatMetrics | `3e2c0dcd23341bf15611959936ed6e675ad45291` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
-| Keiko Dojo | `e7f832de07b41e9c0853f2329c93fed2ebb113c4` | `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
+| MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatMetrics | `fe593c672102f1a9aa928a3f02e319d0892a6dab` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
 The pinned local cross-repository browser route rehearsal passed 1/1. It
 covered ordinary same-origin passkey sign-in, canonical ID continuity, the
@@ -167,22 +167,28 @@ MatPort-only identity write, recovery replay rejection and prior-session
 revocation, preferences, the existing Keiko session, no browser token, failed
 missing/conflicting mappings, profile change, and route-only rollback. Keiko
 #93's alternate-issuer rejection remains in the exact tested Keiko ref. All
-three local implementation refs are unpushed; the hosted package is not
-provisioned and the production pilot remains default-off and NO-GO.
+three refs are the coordinated PR code pins: MatPort #28, MatMetrics #1034,
+and Keiko #95. The PR branches are published and open for review. The hosted
+package is not provisioned and the production pilot remains default-off and
+NO-GO.
 
 Fallow ran with each repository's unchanged `new-only` gate against
-`origin/main`. Keiko was clean. MatPort returned `warn` with one introduced
-and two worsened complexity findings in the expanded route rehearsal test;
-dead code and duplication were zero. MatMetrics returned `warn` with six
-introduced and two worsened complexity findings; dead code and duplication
-were zero. No threshold, exclusion, or suppression changed.
+the fetched `main` base. Keiko was clean. MatPort remains `warn` with one
+introduced and two worsened complexity findings in route rehearsal test code;
+dead code and duplication were zero. MatMetrics now passes with zero
+introduced or worsened complexity findings after refactoring the validators,
+cookie checks, and shared route dispatcher; ten inherited complexity findings
+remain, with dead code and duplication at zero. No threshold, exclusion, or
+suppression changed.
 
 The locked local check results were: MatMetrics `npm run verify` passed with
 1,255 app tests, 38 Auth Worker tests, typechecks, production build, and Go
-tests; MatPort passed 42 package tests, 2 identity-split tests, dry-run build,
-typecheck, and local migration check; Keiko passed 138 tests, typecheck,
-contract check, and dependency audit with zero vulnerabilities. The exact
-cross-repository browser route rehearsal passed 1/1 above.
+tests before the Fallow-only refactor; the final MatMetrics handoff, verifier,
+gateway, and route tests passed 14/14 and typecheck passed. MatPort passed 42
+package tests, 2 identity-split tests, dry-run build, typecheck, and local
+migration check; Keiko passed 138 tests, typecheck, contract check, and
+dependency audit with zero vulnerabilities. The exact final cross-repository
+browser route rehearsal passed 1/1 above.
 
 ## Review boundary
 
