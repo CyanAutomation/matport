@@ -26,7 +26,7 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = '8062a2f2f49a71ac533a38eb5dbe1e8b613fc222';
+const MATMETRICS_REVISION = '14dabc47e985ec12c0fc1787cd86b1e7173743a8';
 const KEIKO_REVISION = '10c37b9f2363c2d0264e56b476a889fe7a391ed4';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 
@@ -390,7 +390,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
   assert.ok(MATPORT_REVISION, 'MATPORT_REHEARSAL_REVISION is required; set it to the exact local MatPort commit');
   assert.ok(MATPORT_BRANCH, 'MATPORT_REHEARSAL_BRANCH is required; set it to the local MatPort branch name');
   assert.equal(Number(process.versions.node.split('.')[0]), 26, 'MatMetrics and Keiko pins require Node 26');
-  assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort main must be at merged #18');
+  assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort HEAD must match the pinned revision for this rehearsal');
   assert.equal(git(matportRoot, ['branch', '--show-current']) || 'detached', MATPORT_BRANCH);
   assert.equal(git(matmetricsRoot, ['rev-parse', 'HEAD']), MATMETRICS_REVISION);
   assert.equal(git(matmetricsRoot, ['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics pin must be clean');

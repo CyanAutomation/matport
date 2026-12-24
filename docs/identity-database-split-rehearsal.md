@@ -17,7 +17,7 @@ The post-split MatMetrics D1 has no Better Auth `user` table and no cross-databa
 
 ### One-account gate candidate
 
-The route rehearsal pins MatMetrics `8062a2f2f49a71ac533a38eb5dbe1e8b613fc222`
+The route rehearsal pins MatMetrics `14dabc47e985ec12c0fc1787cd86b1e7173743a8`
 and Keiko `10c37b9f2363c2d0264e56b476a889fe7a391ed4` to include the pending
 gate and issuer rejection regression. These are review commits, not merged
 production refs. Update the pins to reviewed merge commits when available.
