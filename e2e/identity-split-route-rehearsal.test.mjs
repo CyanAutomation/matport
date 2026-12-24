@@ -260,6 +260,18 @@ async function addVirtualPasskey(browser, fixture, candidate) {
       return;
     }
     const headers = await route.request().allHeaders();
+    if (
+      route.request().method() === 'POST' &&
+      requestUrl.pathname.startsWith('/api/auth/') &&
+      !headers['sec-fetch-site'] &&
+      headers.origin === APP_ORIGIN &&
+      new URL(route.request().frame().url()).origin === APP_ORIGIN
+    ) {
+      // Chromium adds Fetch Metadata after Playwright's interception point.
+      // Reconstruct it only when both the request and its initiating frame are
+      // the exact fixture origin; the Worker still verifies the header.
+      headers['sec-fetch-site'] = 'same-origin';
+    }
     const response = await route.fetch({
       url: `${fixture.frontendUrl}${requestUrl.pathname}${requestUrl.search}`,
       maxRedirects: 0,
@@ -267,7 +279,12 @@ async function addVirtualPasskey(browser, fixture, candidate) {
       headers: { ...headers, 'accept-encoding': 'identity' },
     });
     if (requestUrl.pathname.startsWith('/api/auth/')) {
-      authStatuses.push(`${route.request().method()} ${requestUrl.pathname} ${response.status()}`);
+      let code = '';
+      if (response.status() >= 400) {
+        const body = await response.json().catch(() => ({}));
+        if (typeof body.code === 'string' && /^[A-Z_]+$/.test(body.code)) code = ` ${body.code}`;
+      }
+      authStatuses.push(`${route.request().method()} ${requestUrl.pathname} ${response.status()}${code}`);
     }
     if (requestUrl.pathname === '/api/auth/passkey/generate-register-options' && response.ok()) {
       const body = await response.json().catch(() => null);
