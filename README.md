@@ -61,6 +61,7 @@ The legacy mapping fixture remains under `test/fixtures/migrations`, outside the
 Source snapshots used for this slice:
 
 - MatPort reviewed main: `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged).
+- MatPort issuer handoff implementation: `ba2aa62e0ed18ca305dcd8890356d9e2a1d39863` (MatPort #28).
 - MatMetrics reviewed main: `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged); issuer handoff PR head: `56710506e643c295f0d67c1485b18b81e8808295`.
 - MatMetrics passkey-policy compatibility reference: `023efd33d107c572bc7d932a22c201d76e8e381d` (pinned PR #6 browser source and auth Worker). It gates registration on `MATMETRICS_PASSKEY_ENROLMENT_ENABLED === "true"` and rejects removal of an owner's final passkey with `409 LAST_PASSKEY_REQUIRED`.
 - Keiko Dojo reviewed main: `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged).

@@ -157,7 +157,7 @@ identity writer back from MatPort.
 
 | Repository | Local implementation ref | Reviewed main ref |
 | --- | --- | --- |
-| MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatPort | `ba2aa62e0ed18ca305dcd8890356d9e2a1d39863` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
 | MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
 | Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
@@ -166,11 +166,12 @@ covered ordinary same-origin passkey sign-in, canonical ID continuity, the
 MatPort-only identity write, recovery replay rejection and prior-session
 revocation, preferences, the existing Keiko session, no browser token, failed
 missing/conflicting mappings, profile change, and route-only rollback. Keiko
-#93's alternate-issuer rejection remains in the exact tested Keiko ref. All
-three refs are the coordinated PR code pins: MatPort #28, MatMetrics #1034,
-and Keiko #95. The PR branches are published and open for review. The hosted
-package is not provisioned and the production pilot remains default-off and
-NO-GO.
+#93's alternate-issuer rejection remains in the exact tested Keiko ref. These
+refs identify the implementation code exercised by the local route rehearsal.
+MatPort #28 also contains follow-up passkey fixture and documentation changes;
+MatMetrics #1034 and Keiko #95 are pinned to the refs above. The PRs are open
+for review. The hosted package is not provisioned and the production pilot
+remains default-off and NO-GO.
 
 Fallow ran with each repository's unchanged `new-only` gate against
 the fetched `main` base. Keiko was clean. MatPort remains `warn` with one

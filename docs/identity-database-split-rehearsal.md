@@ -21,13 +21,14 @@ The current exact route rehearsal passed on these local implementation refs:
 
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
-| MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatPort | `ba2aa62e0ed18ca305dcd8890356d9e2a1d39863` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
 | MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
 | Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
-These are the exact code refs pinned by the coordinated MatPort #28,
-MatMetrics #1034, and Keiko #95 PRs. The branches are published and open for
-review. Keiko's code retains #93's alternate-issuer rejection and adds the
+These are the exact implementation refs exercised by the local route rehearsal.
+MatPort #28 also contains follow-up passkey fixture and documentation changes;
+MatMetrics #1034 and Keiko #95 are pinned to the refs above. The PRs are open
+for review. Keiko's code retains #93's alternate-issuer rejection and adds the
 approved pilot issuer pair. MatMetrics adds the approved handoff and exact
 verifier pairs. The browser fixture uses the ordinary same-origin sign-in
 route and server-side handoff; it does not explicitly select the candidate
