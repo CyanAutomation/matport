@@ -134,7 +134,6 @@ jobs:
   fallow-advisory:
     name: Fallow changed-code audit (advisory)
     if: github.event_name == 'pull_request'
-    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -151,22 +150,30 @@ jobs:
           cache: npm
       - run: npm install --global npm@11.19.1
       - run: npm ci --ignore-scripts
-      - name: Test Fallow report classification
+      - name: Test Fallow verdict reporter
         run: node --test scripts/fallow-ci-report.test.mjs
-      - name: Report Fallow verdict
+      - name: Audit new findings
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
           if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
-            echo '## Fallow: Audit execution error' >> "$GITHUB_STEP_SUMMARY"
-            echo '::error::Cannot determine pull request merge base.'
+            printf '## Fallow: Audit execution error\n\nCannot resolve the PR merge base.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Missing or unresolvable PR merge base; Fallow audit is unverified."
             exit 2
           fi
-          head=$(git rev-parse HEAD)
-          report=$(mktemp)
-          trap 'rm -f "$report"' EXIT
+          head="$(git rev-parse HEAD)"
+          report="$(mktemp)"
+          diagnostics="$(mktemp)"
+          trap 'rm -f "$report" "$diagnostics"' EXIT
           status=0
-          npm run --silent fallow:audit -- --base "$base" --format json > "$report" || status=$?
-          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head"
+          npm run --silent fallow:audit -- --base "$base" --format json > "$report" 2> "$diagnostics" || status=$?
+          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head" "$RUNNER_TEMP/fallow-validated-report.json" "$diagnostics"
+      - name: Retain validated Fallow report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fallow-audit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fallow-validated-report.json
+          retention-days: 7
+          if-no-files-found: error
