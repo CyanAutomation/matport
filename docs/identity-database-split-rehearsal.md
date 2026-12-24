@@ -15,6 +15,22 @@ The post-split MatMetrics D1 has no Better Auth `user` table and no cross-databa
 
 ## Run locally
 
+### One-account gate candidate
+
+The route rehearsal pins MatMetrics `14dabc47e985ec12c0fc1787cd86b1e7173743a8`
+and Keiko `10c37b9f2363c2d0264e56b476a889fe7a391ed4` to include the pending
+gate and issuer rejection regression. These are review commits, not merged
+production refs. Update the pins to reviewed merge commits when available.
+The older pins below describe the earlier split baseline.
+
+The server gate checks the actual signed app mapping. Existing legacy sessions
+remain readable; the legacy writer guard blocks the enrolled identity in pilot
+and rollback modes. A MatPort session retains MatPort as writer after the
+application route rolls back. The local fixture uses separate pinned verifiers;
+it does not establish coexistence of issuers in a live service. The current
+single issuer contracts and browser sign-in handoff require review before any
+activation. Production remains NO-GO.
+
 Use Node 24.22.3 and npm 11.19.1. The test reads the real MatMetrics migrations from a sibling checkout and invokes Wrangler with `--local` for every database operation.
 
 ```sh

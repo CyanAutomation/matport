@@ -131,6 +131,59 @@ jobs:
         env:
           MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
 
+  one-account-route-rehearsal:
+    # Keep the browser rehearsal advisory until it has a stable CI history.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/matmetrics
+          ref: 14dabc47e985ec12c0fc1787cd86b1e7173743a8
+          path: matmetrics-source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/keiko-dojo
+          ref: 10c37b9f2363c2d0264e56b476a889fe7a391ed4
+          path: keiko-dojo-source
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - run: npm install --global npm@11.19.1
+      - run: npm ci
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.1
+      - run: npm install --global npm@11.6.2
+      - run: npm ci
+        working-directory: matmetrics-source
+      - run: npm ci
+        working-directory: matmetrics-source/workers/matmetrics-auth
+      - run: npm ci
+        working-directory: keiko-dojo-source
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Verify the pinned route rehearsal
+        shell: bash
+        run: |
+          set -euo pipefail
+          export MATPORT_REHEARSAL_REVISION="$(git rev-parse HEAD)"
+          export MATPORT_REHEARSAL_BRANCH="$(git branch --show-current)"
+          export MATPORT_REHEARSAL_BRANCH="${MATPORT_REHEARSAL_BRANCH:-detached}"
+          export MATMETRICS_CHECKOUT="$GITHUB_WORKSPACE/matmetrics-source"
+          export KEIKO_DOJO_LOCAL_ROOT="$GITHUB_WORKSPACE/keiko-dojo-source"
+          cd matmetrics-source
+          node --import tsx --test ../e2e/identity-split-route-rehearsal.test.mjs
+
   fallow-advisory:
     name: Fallow changed-code audit (advisory)
     if: github.event_name == 'pull_request'

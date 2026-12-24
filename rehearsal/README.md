@@ -12,6 +12,9 @@ changed by this configuration.
 - Use a fresh Better Auth secret and issuer for this Worker. Set
   `AUTH_PILOT_EXPIRES_AT` to a time no more than 24 hours after deployment.
 - Signup, sign-in and recovery accept only `synthetic-pilot@example.test`.
+- Set `AUTH_PILOT_CANONICAL_ID` to the server-enrolled canonical ID. The
+  exchange and existing sessions must match that ID; the email alone never
+  authorizes the exchange. Seed and verify the canonical mapping before use.
 - All passkey routes remain disabled. Passkey continuity at the intended live
   hostname is a separate test.
 - The exchange returns only `sessions:read` with a five-minute lifetime. The

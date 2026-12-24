@@ -9,6 +9,7 @@ import {
 
 type PilotEnvironment = AuthEnvironment & {
   AUTH_PILOT_EMAIL: string;
+  AUTH_PILOT_CANONICAL_ID: string;
   PILOT_INBOX_TOKEN: string;
 };
 
@@ -36,6 +37,7 @@ function validPilotConfiguration(environment: PilotEnvironment): boolean {
     environment.AUTH_SIGNUP_ENABLED !== 'true' ||
     environment.AUTH_PASSKEY_ENROLMENT_ENABLED !== 'false' ||
     environment.AUTH_PILOT_EMAIL !== 'synthetic-pilot@example.test' ||
+    !/^[A-Za-z0-9_-]{1,255}$/.test(environment.AUTH_PILOT_CANONICAL_ID ?? '') ||
     !/^[A-Za-z0-9_-]{32,128}$/.test(environment.PILOT_INBOX_TOKEN)
   ) return false;
   try {
@@ -103,7 +105,7 @@ export function createPilotWorker() {
           services.auth,
           environment,
           services.trustedOrigins,
-          environment.AUTH_PILOT_EMAIL,
+          environment.AUTH_PILOT_CANONICAL_ID,
         );
       }
 
@@ -158,8 +160,7 @@ export function createPilotWorker() {
         try {
           const session = await services.auth.api.getSession({ headers: request.headers });
           if (
-            session?.user?.email &&
-            session.user.email.toLowerCase() !== environment.AUTH_PILOT_EMAIL.toLowerCase()
+            session?.user?.id && session.user.id !== environment.AUTH_PILOT_CANONICAL_ID
           ) {
             return new Response(null, { status: 403, headers: NO_STORE_HEADERS });
           }

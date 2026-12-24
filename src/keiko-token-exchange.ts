@@ -86,7 +86,7 @@ async function exchangeKeikoToken(
   auth: ReturnType<typeof createAuth>,
   environment: AuthEnvironment,
   trustedOrigins: string[],
-  allowedEmail?: string,
+  allowedAccountId?: string,
 ): Promise<Response> {
   if (request.method !== 'POST') {
     return Response.json(
@@ -253,12 +253,10 @@ async function exchangeKeikoToken(
     );
   }
   if (
-    allowedEmail &&
-    (typeof session.user.email !== 'string' ||
-      session.user.email.toLowerCase() !== allowedEmail.toLowerCase())
+    allowedAccountId && session.user.id !== allowedAccountId
   ) {
     return Response.json(
-      { code: 'PILOT_ACCOUNT_REQUIRED', message: 'Exchange is limited to the synthetic pilot account' },
+      { code: 'PILOT_ACCOUNT_REQUIRED', message: 'Exchange is limited to the enrolled pilot account' },
       { status: 403, headers: NO_STORE_HEADERS },
     );
   }
@@ -313,8 +311,11 @@ export async function handlePilotKeikoTokenExchange(
   auth: ReturnType<typeof createAuth>,
   environment: AuthEnvironment,
   trustedOrigins: string[],
-  syntheticEmail: string,
+  canonicalId: string,
 ): Promise<Response> {
-  if (!isPilotKeikoTokenExchangeEnabled(environment)) return exchangeNotFoundResponse();
-  return exchangeKeikoToken(request, auth, environment, trustedOrigins, syntheticEmail);
+  if (!isPilotKeikoTokenExchangeEnabled(environment) || typeof canonicalId !== 'string' ||
+    !/^[A-Za-z0-9_-]{1,255}$/.test(canonicalId)) {
+    return exchangeNotFoundResponse();
+  }
+  return exchangeKeikoToken(request, auth, environment, trustedOrigins, canonicalId);
 }

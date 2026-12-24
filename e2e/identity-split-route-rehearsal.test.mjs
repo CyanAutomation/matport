@@ -26,8 +26,8 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = 'a1b45cf5d46a28767d07ece53e6fb49e914d603e';
-const KEIKO_REVISION = 'e55e7a145de974456edf9bf1241a8d34dddc7b36';
+const MATMETRICS_REVISION = '14dabc47e985ec12c0fc1787cd86b1e7173743a8';
+const KEIKO_REVISION = '10c37b9f2363c2d0264e56b476a889fe7a391ed4';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 
 function git(root, args) {
@@ -390,8 +390,8 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
   assert.ok(MATPORT_REVISION, 'MATPORT_REHEARSAL_REVISION is required; set it to the exact local MatPort commit');
   assert.ok(MATPORT_BRANCH, 'MATPORT_REHEARSAL_BRANCH is required; set it to the local MatPort branch name');
   assert.equal(Number(process.versions.node.split('.')[0]), 26, 'MatMetrics and Keiko pins require Node 26');
-  assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort main must be at merged #18');
-  assert.equal(git(matportRoot, ['branch', '--show-current']), MATPORT_BRANCH);
+  assert.equal(git(matportRoot, ['rev-parse', 'HEAD']), MATPORT_REVISION, 'MatPort HEAD must match the pinned revision for this rehearsal');
+  assert.equal(git(matportRoot, ['branch', '--show-current']) || 'detached', MATPORT_BRANCH);
   assert.equal(git(matmetricsRoot, ['rev-parse', 'HEAD']), MATMETRICS_REVISION);
   assert.equal(git(matmetricsRoot, ['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics pin must be clean');
   assert.equal(git(keikoRoot, ['rev-parse', 'HEAD']), KEIKO_REVISION);
@@ -589,6 +589,11 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
       MATMETRICS_AUTH_ISSUER: candidate.localUrl,
       MATMETRICS_AUTH_JWKS_URL: `${candidate.localUrl}/api/auth/jwks`,
       MATMETRICS_AUTH_AUDIENCE: 'matmetrics-api',
+      MATPORT_ONE_ACCOUNT_GATE_MODE: 'pilot',
+      MATPORT_GATE_CANONICAL_ID: canonicalId,
+      MATPORT_GATE_LEGACY_ISSUER: fixture.frontendUrl,
+      MATPORT_GATE_ISSUER: candidate.localUrl,
+      MATPORT_AUTH_WORKER_URL: candidate.localUrl,
       KEIKO_API_BASE_URL: keikoWorker.localUrl,
       KEIKO_SESSION_CUTOVER_USER_IDS: canonicalId,
     };
@@ -658,6 +663,10 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
       preferences: { theme: 'light', rehearsalLabel: 'account-a-original' }, revision: 1,
     });
     assert.equal(JSON.stringify(prefsBeforeBody).includes('account-b-secret'), false);
+    const { requireAuthenticatedUser } = await import(pathToFileURL(path.join(matmetricsRoot, 'src/lib/server-auth.ts')).href);
+    const pilotRoute = await requireAuthenticatedUser(makeAppRequest('/api/preferences'));
+    assert.equal(pilotRoute.oneAccountRoute?.application, 'matport');
+    assert.equal(pilotRoute.oneAccountRoute?.writer, 'matport');
     const sessionsBefore = await mappedRoute(makeAppRequest('/api/sessions/list'));
     assert.equal(sessionsBefore.status, 200);
     routeResponseSnapshots.push(await snapshotResponse(sessionsBefore));
@@ -677,6 +686,8 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     const missingMapping = `DELETE FROM auth_identities WHERE provider='better-auth' AND provider_subject=${quoteSql(canonicalId)};`;
     await runD1(dataWorker.wrangler, matmetricsRoot, dataWorker.configPath, dataPersist, dbIds.app, tempRoot, missingMapping, 'Simulate missing MatMetrics mapping');
     const gatesBeforeMissing = mappingGateCount;
+    const actualMissing = await routeDispatcher.GET(makeAppRequest('/api/preferences'));
+    assert.equal(actualMissing.status, 403, 'the server gate rejects the missing mapping');
     const missingResponse = await mappedRoute(makeAppRequest('/api/preferences'));
     assert.equal(missingResponse.status, 409, 'a missing mapping must fail before app-data dispatch');
     assert.equal(mappingGateCount, gatesBeforeMissing, 'the actual application handler is not called without a mapping');
@@ -736,6 +747,12 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     assert.match(frozenWrite, /IDENTITY_WRITES_FROZEN/);
     await runD1(dataWorker.wrangler, matmetricsRoot, dataWorker.configPath, dataPersist, dbIds.app, tempRoot, backfill, 'Route rollback mapping reconciliation');
     await runD1(dataWorker.wrangler, matmetricsRoot, dataWorker.configPath, dataPersist, dbIds.app, tempRoot, backfill, 'Route rollback mapping retry');
+
+    process.env.MATPORT_ONE_ACCOUNT_GATE_MODE = 'rollback';
+    const rollbackRoute = await requireAuthenticatedUser(makeAppRequest('/api/preferences'));
+    assert.deepEqual(rollbackRoute.oneAccountRoute, {
+      application: 'matmetrics', writer: 'matport', session: 'matport',
+    });
 
     const routeAfterRollback = await mappedRoute(makeAppRequest('/api/preferences'));
     assert.equal(routeAfterRollback.status, 200);
