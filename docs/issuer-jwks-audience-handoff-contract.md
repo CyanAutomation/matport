@@ -26,8 +26,9 @@ issuer even when the signing key and subject match. The reviewed pre-change
 MatPort fixture pinned the Keiko #93 commit and selected the candidate
 explicitly; it did not establish production sign-in routing or issuer
 coexistence. The local follow-up changes the fixture to use the ordinary
-same-origin sign-in route and its server-side handoff, then pins the resulting
-local commits after their checks pass.
+same-origin sign-in route and its server-side handoff. The exact local
+implementation refs and test outcome are recorded below; these commits remain
+unpushed.
 
 At these refs, MatMetrics' token verifier and Keiko's verifier each still use
 one configured issuer/JWKS pair. MatMetrics #1033 adds a default-off route
@@ -152,12 +153,30 @@ identity writer back from MatPort.
 | Route-only rollback | Same `C`, changed profile, preferences, and Keiko session remain reachable; MatPort stays writer |
 | Nonpilot legacy user/session | Existing issuer, cookie, sign-in, and session behavior remain unchanged |
 
+## Exact local implementation and test refs
+
+| Repository | Local implementation ref | Reviewed main ref |
+| --- | --- | --- |
+| MatPort | `586cd16c51fe12ba2ea723efb43120c4d6bb026d` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatMetrics | `3e2c0dcd23341bf15611959936ed6e675ad45291` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| Keiko Dojo | `e7f832de07b41e9c0853f2329c93fed2ebb113c4` | `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
+
+The pinned local cross-repository browser route rehearsal passed 1/1. It
+covered ordinary same-origin passkey sign-in, canonical ID continuity, the
+MatPort-only identity write, recovery replay rejection and prior-session
+revocation, preferences, the existing Keiko session, no browser token, failed
+missing/conflicting mappings, profile change, and route-only rollback. Keiko
+#93's alternate-issuer rejection remains in the exact tested Keiko ref. All
+three local implementation refs are unpushed; the hosted package is not
+provisioned and the production pilot remains default-off and NO-GO.
+
 ## Review boundary
 
 This contract was approved before adding the MatPort issuer to local MatMetrics
 or Keiko verifier tests, changing local auth route selection, or assigning a
-distinct MatPort session cookie prefix. Approval is not approval to deploy,
-create hosted resources, migrate data, switch a route or alias, use real mail,
+distinct MatPort session cookie prefix. Local implementation and test approval
+does not authorize a hosted rehearsal or deployment, creating hosted resources,
+migrating data, switching a route or alias, using real mail,
 or test a physical passkey. Production remains NO-GO until exact-ref local
 checks and a separately authorized isolated hosted rehearsal pass.
 
