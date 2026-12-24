@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { readdir, writeFile } from 'node:fs/promises';
-import net from 'node:net';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes } from 'node:crypto';
+import { getLoopbackPort } from './port.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 async function run(command, args, env = process.env) {
@@ -17,21 +17,6 @@ async function run(command, args, env = process.env) {
     });
     child.once('error', () => reject(new Error('Could not start local candidate setup')));
     child.once('exit', code => code === 0 ? resolve() : reject(new Error('Local candidate setup failed')));
-  });
-}
-async function port() {
-  return await new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close();
-        reject(new Error('Could not allocate a local candidate port'));
-        return;
-      }
-      server.close(error => error ? reject(error) : resolve(address.port));
-    });
   });
 }
 async function sqliteFiles(dir) {
@@ -55,7 +40,7 @@ export async function startCandidate(fixture, { enableKeikoExchange = false } = 
   const config = path.join(dir, 'wrangler.json');
   const state = path.join(dir, 'state');
   const name = 'matport-handoff-fixture';
-  const localUrl = `http://127.0.0.1:${await port()}`;
+  const localUrl = `http://127.0.0.1:${await getLoopbackPort()}`;
   const seedToken = randomBytes(32).toString('base64url');
   const localEnv = {
     ...process.env,
@@ -76,6 +61,7 @@ export async function startCandidate(fixture, { enableKeikoExchange = false } = 
       AUTH_FRONTEND_ORIGIN: fixture.appOrigin, AUTH_RP_ID: fixture.rpId,
       AUTH_ISSUER: enableKeikoExchange ? localUrl : fixture.appOrigin,
       AUTH_AUDIENCE: 'matmetrics-api', AUTH_SIGNUP_ENABLED: 'false', TEST_INBOX_URL: fixture.inboxUrl,
+      AUTH_COOKIE_PREFIX: 'matport',
       AUTH_PASSKEY_ENROLMENT_ENABLED: 'true',
       AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED: enableKeikoExchange ? 'true' : 'false',
       TEST_SEED_TOKEN: seedToken },

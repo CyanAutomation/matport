@@ -4,16 +4,16 @@ import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getLoopbackPort } from './support/port.mjs';
 
 export const APP_ORIGIN = 'https://matmetrics-teal.vercel.app';
 export const RP_ID = 'matmetrics-teal.vercel.app';
 export const WRONG_RP_ID = 'wrong.example';
 
-// Adapted from MatMetrics 023efd33: the source checkout is pinned by the runner.
+// The route rehearsal runner pins the exact source checkout before using it.
 const repoRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? '');
 if (!process.env.MATMETRICS_CHECKOUT) throw new Error('MATMETRICS_CHECKOUT is required');
 const workerRoot = path.join(repoRoot, 'workers/matmetrics-auth');
@@ -22,22 +22,6 @@ const workerBin = path.join(workerRoot, 'node_modules/.bin/wrangler');
 const nextBin = path.join(repoRoot, 'node_modules/next/dist/bin/next');
 const migrationsDir = path.join(repoRoot, 'workers/matmetrics-data/migrations');
 const databaseName = 'matmetrics-auth-browser-fixture';
-
-function getPort() {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        server.close();
-        reject(new Error('Could not allocate a local fixture port'));
-        return;
-      }
-      server.close((error) => error ? reject(error) : resolve(address.port));
-    });
-  });
-}
 
 function secret() {
   return randomBytes(32).toString('base64url');
@@ -187,8 +171,8 @@ export async function startAuthPasskeyFixture() {
   const configPath = path.join(tempDir, 'wrangler.jsonc');
   const devVarsPath = path.join(tempDir, '.dev.vars');
   const inbox = createFakeInbox();
-  const frontendPort = await getPort();
-  const workerPort = await getPort();
+  const frontendPort = await getLoopbackPort();
+  const workerPort = await getLoopbackPort();
   const inboxPort = await listen(inbox.server);
   const inboxUrl = `http://127.0.0.1:${inboxPort}/deliver`;
   const authWorkerUrl = `http://127.0.0.1:${workerPort}`;
@@ -288,6 +272,8 @@ export async function startAuthPasskeyFixture() {
       NEXT_TELEMETRY_DISABLED: '1',
       SENTRY_DSN: '',
       MATMETRICS_E2E_ALLOWED_HTTP_ORIGIN: authWorkerUrl,
+      MATPORT_ONE_ACCOUNT_GATE_MODE: 'off',
+      MATMETRICS_E2E_ALLOW_LOCAL_AUTH_ISSUER: 'true',
       WRANGLER_SEND_METRICS: 'false',
     };
     await mkdir(appRoot, { recursive: true });
@@ -320,6 +306,22 @@ export async function startAuthPasskeyFixture() {
       return response.status === 200;
     }, processes, 120_000);
 
+    let activeFrontendProcess = nextProcess;
+    async function restartFrontend(overrides = {}) {
+      await activeFrontendProcess.stop();
+      const index = processes.indexOf(activeFrontendProcess);
+      if (index >= 0) processes.splice(index, 1);
+      activeFrontendProcess = startProcess(process.execPath, [
+        '--import', networkGuard,
+        nextBin, 'start', '--hostname', '127.0.0.1', '--port', String(frontendPort),
+      ], { cwd: appRoot, env: { ...frontendEnv, ...overrides } });
+      processes.push(activeFrontendProcess);
+      await waitFor('restarted local MatMetrics app', async () => {
+        const response = await fetch(frontendUrl);
+        return response.status === 200;
+      }, processes, 120_000);
+    }
+
     return {
       appOrigin: APP_ORIGIN,
       rpId: RP_ID,
@@ -331,6 +333,7 @@ export async function startAuthPasskeyFixture() {
       tempDir,
       inbox,
       metrics,
+      restartFrontend,
       async stop() {
         await Promise.all(processes.slice().reverse().map((process) => process.stop()));
         await new Promise((resolve) => inbox.server.close(resolve));

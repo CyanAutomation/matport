@@ -26,8 +26,8 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = '14dabc47e985ec12c0fc1787cd86b1e7173743a8';
-const KEIKO_REVISION = '10c37b9f2363c2d0264e56b476a889fe7a391ed4';
+const MATMETRICS_REVISION = '36af3adc820659aaffa90f3a226050afac0913f3';
+const KEIKO_REVISION = 'e7f832de07b41e9c0853f2329c93fed2ebb113c4';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 
 function git(root, args) {
@@ -152,7 +152,7 @@ async function startLocalDataWorker(tempRoot, databaseName, persistPath, secret)
   return { localUrl, process, wrangler, configPath, databaseId: '00000000-0000-0000-0000-000000000003' };
 }
 
-async function startLocalKeiko(tempRoot, databaseName, persistPath, authUrl) {
+async function startLocalKeiko(tempRoot, databaseName, persistPath, legacyAuthUrl, pilotAuthUrl, canonicalId) {
   const port = await getPort();
   const configPath = path.join(tempRoot, 'keiko.wrangler.jsonc');
   const config = {
@@ -162,9 +162,12 @@ async function startLocalKeiko(tempRoot, databaseName, persistPath, authUrl) {
     compatibility_flags: ['nodejs_compat'],
     vars: {
       ENVIRONMENT: 'local',
-      AUTH_JWKS_URL: `${authUrl}/api/auth/jwks`,
-      AUTH_ISSUER: authUrl,
+      AUTH_JWKS_URL: `${legacyAuthUrl}/api/auth/jwks`,
+      AUTH_ISSUER: legacyAuthUrl,
       AUTH_AUDIENCE: 'keiko-dojo-api',
+      AUTH_PILOT_ISSUER: pilotAuthUrl,
+      AUTH_PILOT_JWKS_URL: `${pilotAuthUrl}/api/auth/jwks`,
+      AUTH_PILOT_CANONICAL_ID: canonicalId,
       GITHUB_APP_ID: 'test-only',
       GITHUB_APP_INSTALL_URL: 'https://github.com/apps/test-only/installations/new',
       MATMETRICS_FRONTEND_URL: APP_ORIGIN,
@@ -232,7 +235,7 @@ async function readSession(page, timeoutMs = 20_000) {
   throw new Error('MatPort did not return the expected browser session');
 }
 
-async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute) {
+async function addVirtualPasskey(browser, fixture, candidate) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const localProxyFailures = [];
   const routeLifecycle = createBrowserRouteLifecycle(context, localProxyFailures);
@@ -246,7 +249,6 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
       automaticPresenceSimulation: true,
     },
   });
-  let useCandidate = false;
   const registrationRpIds = [];
   const handleRoute = async (route) => {
     const requestUrl = new URL(route.request().url());
@@ -254,21 +256,9 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
       await route.abort('blockedbyclient');
       return;
     }
-    const target = useCandidate && requestUrl.pathname.startsWith('/api/auth/')
-      ? candidateRef().localUrl : fixture.frontendUrl;
     const headers = await route.request().allHeaders();
-    if (
-      useCandidate && requestUrl.pathname.startsWith('/api/auth/') &&
-      route.request().method() === 'POST' && !headers['sec-fetch-site']
-    ) {
-      const frameOrigin = new URL(route.request().frame().url()).origin;
-      if (frameOrigin !== APP_ORIGIN || headers.origin !== APP_ORIGIN) {
-        throw new Error('Cannot preserve same-origin metadata for the local MatPort Worker');
-      }
-      headers['sec-fetch-site'] = 'same-origin';
-    }
     const response = await route.fetch({
-      url: `${target}${requestUrl.pathname}${requestUrl.search}`,
+      url: `${fixture.frontendUrl}${requestUrl.pathname}${requestUrl.search}`,
       maxRedirects: 0,
       timeout: 10_000,
       headers: { ...headers, 'accept-encoding': 'identity' },
@@ -339,10 +329,22 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
     await methods.getByText('Synthetic split passkey', { exact: true }).waitFor({ state: 'visible' });
     assert.ok(registrationRpIds.length > 0 && registrationRpIds.every((id) => id === RP_ID));
 
-    const candidate = await candidateRoute();
     await candidate.seed(email, canonicalId);
+    await fixture.restartFrontend({
+      MATMETRICS_AUTH_ISSUER: APP_ORIGIN,
+      MATMETRICS_AUTH_JWKS_URL: `${fixture.authWorkerUrl}/api/auth/jwks`,
+      MATMETRICS_AUTH_AUDIENCE: 'matmetrics-api',
+      MATMETRICS_AUTH_FRONTEND_ORIGIN: APP_ORIGIN,
+      MATMETRICS_AUTH_HANDOFF_SECRET: randomBytes(32).toString('hex'),
+      MATPORT_ONE_ACCOUNT_GATE_MODE: 'pilot',
+      MATPORT_GATE_LEGACY_ISSUER: APP_ORIGIN,
+      MATPORT_GATE_ISSUER: candidate.localUrl,
+      MATPORT_GATE_CANONICAL_ID: canonicalId,
+      MATPORT_GATE_SIGNIN_IDENTIFIER: email,
+      MATPORT_AUTH_JWKS_URL: `${candidate.localUrl}/api/auth/jwks`,
+      MATPORT_AUTH_WORKER_URL: candidate.localUrl,
+    });
     await context.clearCookies();
-    useCandidate = true;
     await page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
     assert.equal(await page.evaluate(async () => {
       const response = await fetch('/api/auth/get-session');
@@ -352,11 +354,12 @@ async function addVirtualPasskey(browser, fixture, candidateRef, candidateRoute)
     await page.getByRole('button', { name: 'Open account menu' }).click();
     await page.getByRole('menuitem', { name: 'Sign In', exact: true }).click();
     await page.getByRole('dialog').waitFor({ state: 'visible' });
+    await page.getByLabel('Email').fill(email);
     await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
     const matportSession = await readSession(page);
     assert.equal(matportSession.user.id, canonicalId, 'the same virtual credential signs into the backfilled MatPort identity');
-    const cookie = (await context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('better-auth.session_token'));
-    assert.ok(cookie, 'MatPort issued the normal browser session cookie');
+    const cookie = (await context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('matport.session_token'));
+    assert.ok(cookie, 'MatPort issued its distinct browser session cookie');
     const tokenResponse = await page.evaluate(async () => {
       const response = await fetch('/api/auth/token', { cache: 'no-store' });
       return { status: response.status, body: await response.json() };
@@ -442,7 +445,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     const { mkdir } = await import('node:fs/promises');
     await Promise.all([mkdir(dataTemp), mkdir(keikoTemp)]);
 
-    const virtualSession = await addVirtualPasskey(browser, fixture, () => candidate, async () => candidate);
+    const virtualSession = await addVirtualPasskey(browser, fixture, candidate);
     account = virtualSession;
     const { DatabaseSync } = await import('node:sqlite');
     const sourceIdentityFile = await findLocalDatabaseFile(fixture.stateDir, {
@@ -487,7 +490,10 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     await runD1(dataWorker.wrangler, matmetricsRoot, dataWorker.configPath, dataPersist, dbIds.app, tempRoot, backfill, 'Retry canonical MatMetrics app mapping');
     await runD1(dataWorker.wrangler, matmetricsRoot, dataWorker.configPath, dataPersist, dbIds.app, tempRoot, backfill, 'Replay canonical MatMetrics app mapping');
 
-    keikoWorker = await startLocalKeiko(keikoTemp, dbIds.keiko, keikoPersist, candidate.localUrl);
+    keikoWorker = await startLocalKeiko(
+      keikoTemp, dbIds.keiko, keikoPersist,
+      fixture.authWorkerUrl, candidate.localUrl, account.canonicalId,
+    );
     workers.push(keikoWorker.process);
     const sessionId = 'synthetic-keiko-session-existing';
     const sessionDate = '2025-11-30';
@@ -568,7 +574,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     const recoveredSession = await readSession(account.page);
     assert.equal(recoveredSession.user.id, canonicalId, 'fresh password sign-in after recovery keeps the canonical account ID');
     assert.notEqual(recoveredSession.session.id, existingSession.session.id, 'fresh sign-in creates a new session');
-    const recoveredCookie = (await account.context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('better-auth.session_token'));
+    const recoveredCookie = (await account.context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('matport.session_token'));
     assert.ok(recoveredCookie, 'fresh password sign-in issued the normal browser session cookie');
     account.cookie = `${recoveredCookie.name}=${recoveredCookie.value}`;
     account.password = recoveredPassword;
@@ -582,17 +588,19 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
 
     const envValues = {
       NODE_ENV: 'test',
-      CLOUDFLARE_AUTH_WORKER_URL: candidate.localUrl,
+      CLOUDFLARE_AUTH_WORKER_URL: fixture.authWorkerUrl,
       CLOUDFLARE_DATA_WORKER_URL: dataWorker.localUrl,
       MATMETRICS_INTERNAL_API_SECRET: dataSecret,
       MATMETRICS_AUTH_FRONTEND_ORIGIN: APP_ORIGIN,
-      MATMETRICS_AUTH_ISSUER: candidate.localUrl,
-      MATMETRICS_AUTH_JWKS_URL: `${candidate.localUrl}/api/auth/jwks`,
+      MATMETRICS_AUTH_ISSUER: APP_ORIGIN,
+      MATMETRICS_AUTH_JWKS_URL: `${fixture.authWorkerUrl}/api/auth/jwks`,
       MATMETRICS_AUTH_AUDIENCE: 'matmetrics-api',
       MATPORT_ONE_ACCOUNT_GATE_MODE: 'pilot',
       MATPORT_GATE_CANONICAL_ID: canonicalId,
-      MATPORT_GATE_LEGACY_ISSUER: fixture.frontendUrl,
+      MATPORT_GATE_SIGNIN_IDENTIFIER: account.email,
+      MATPORT_GATE_LEGACY_ISSUER: APP_ORIGIN,
       MATPORT_GATE_ISSUER: candidate.localUrl,
+      MATPORT_AUTH_JWKS_URL: `${candidate.localUrl}/api/auth/jwks`,
       MATPORT_AUTH_WORKER_URL: candidate.localUrl,
       KEIKO_API_BASE_URL: keikoWorker.localUrl,
       KEIKO_SESSION_CUTOVER_USER_IDS: canonicalId,
@@ -676,7 +684,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     assert.equal(sessionsBeforeBody.sessions[0].keikoRevision, 2);
     assert.equal(JSON.stringify(sessionsBeforeBody).includes('account-b-secret'), false);
     const beforeHeaders = account.cookie;
-    assert.ok(beforeHeaders.includes('better-auth.session_token='));
+    assert.ok(beforeHeaders.includes('matport.session_token='));
 
     const tokenPayload = JSON.parse(Buffer.from(account.apiToken.split('.')[1], 'base64url').toString('utf8'));
     assert.equal(tokenPayload.sub, canonicalId);

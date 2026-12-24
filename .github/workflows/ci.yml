@@ -147,13 +147,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 14dabc47e985ec12c0fc1787cd86b1e7173743a8
+          ref: 36af3adc820659aaffa90f3a226050afac0913f3
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 10c37b9f2363c2d0264e56b476a889fe7a391ed4
+          ref: e7f832de07b41e9c0853f2329c93fed2ebb113c4
           path: keiko-dojo-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

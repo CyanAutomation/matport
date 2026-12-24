@@ -15,6 +15,7 @@ export type AuthEnvironment = Pick<Env, 'DB' | 'BETTER_AUTH_SECRET'> & {
   AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED?: string;
   AUTH_PILOT_EXPIRES_AT?: string;
   AUTH_PILOT_CANONICAL_ID?: string;
+  AUTH_COOKIE_PREFIX?: string;
   AUTH_EMAIL_MODE?: string;
   ENVIRONMENT: string;
 };
@@ -111,6 +112,9 @@ export function createAuth(
     // schema introspection; the checked-in migration and D1 tests validate it.
     advanced: {
       database: { validateSchema: false },
+      ...(environment.AUTH_COOKIE_PREFIX?.trim()
+        ? { cookiePrefix: environment.AUTH_COOKIE_PREFIX.trim() }
+        : {}),
     },
     emailAndPassword: {
       enabled: true,
