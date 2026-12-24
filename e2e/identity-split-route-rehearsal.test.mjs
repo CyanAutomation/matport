@@ -620,6 +620,7 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
 
     const envValues = {
       NODE_ENV: 'test',
+      MATMETRICS_E2E_ALLOW_LOCAL_AUTH_ISSUER: 'true',
       CLOUDFLARE_AUTH_WORKER_URL: fixture.authWorkerUrl,
       CLOUDFLARE_DATA_WORKER_URL: dataWorker.localUrl,
       MATMETRICS_INTERNAL_API_SECRET: dataSecret,
