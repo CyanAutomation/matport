@@ -194,6 +194,7 @@ describe('MatPort local auth Worker', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('set-cookie')).toMatch(/(?:__Secure-)?matport\.session_token=/);
     expect(response.headers.get('set-cookie')).not.toMatch(/better-auth\.session_token=/);
+    expect(response.headers.get('set-cookie')).not.toMatch(/;\s*Domain=/i);
   });
 
   it('keeps passkey enrolment off by default and permits it only with explicit local opt-in', async () => {

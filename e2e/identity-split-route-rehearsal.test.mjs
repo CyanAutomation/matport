@@ -26,7 +26,7 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = 'fe593c672102f1a9aa928a3f02e319d0892a6dab';
+const MATMETRICS_REVISION = '56710506e643c295f0d67c1485b18b81e8808295';
 const KEIKO_REVISION = 'ec490edd0aaf90753edb15e505e0576e374786ad';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 

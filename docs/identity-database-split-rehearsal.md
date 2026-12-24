@@ -22,7 +22,7 @@ The current exact route rehearsal passed on these local implementation refs:
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
 | MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
-| MatMetrics | `fe593c672102f1a9aa928a3f02e319d0892a6dab` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
 | Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
 These are the exact code refs pinned by the coordinated MatPort #28,
@@ -65,7 +65,7 @@ The earlier three-D1 split baseline used the following pinned revisions:
 | Repository | Revision | Required runtime |
 | --- | --- | --- |
 | MatPort (codex/local-recovery-rehearsal) | `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` | Node 24 for the MatPort package; Node 26 for this runner |
-| MatMetrics | `a1b45cf5d46a28767d07ece53e6fb49e914d603e` | Node 26 |
+| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Node 26 |
 | Keiko Dojo | `e55e7a145de974456edf9bf1241a8d34dddc7b36` | Node 26 |
 
 Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26. The historical split baseline used MatPort `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` on `codex/local-recovery-rehearsal`; the current route regression uses the exact pins stated above and binds the revision guard to the local MatPort checkout:

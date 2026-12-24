@@ -158,7 +158,7 @@ identity writer back from MatPort.
 | Repository | Local implementation ref | Reviewed main ref |
 | --- | --- | --- |
 | MatPort | `beea94c36de2908c652c187c7f164d603f83b2a2` | `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
-| MatMetrics | `fe593c672102f1a9aa928a3f02e319d0892a6dab` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
 | Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
 
 The pinned local cross-repository browser route rehearsal passed 1/1. It

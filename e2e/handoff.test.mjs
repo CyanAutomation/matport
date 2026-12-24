@@ -23,7 +23,7 @@ before(async () => {
   const source = process.env.MATMETRICS_CHECKOUT;
   assert.ok(source, 'MATMETRICS_CHECKOUT is required');
   const git = args => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim();
-  assert.equal(git(['rev-parse', 'HEAD']), '023efd33d107c572bc7d932a22c201d76e8e381d', 'MatMetrics source revision must match the reviewed pin');
+  assert.equal(git(['rev-parse', 'HEAD']), '56710506e643c295f0d67c1485b18b81e8808295', 'MatMetrics source revision must match the reviewed pin');
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics checkout must be clean');
   fixture = await startAuthPasskeyFixture();
   browser = await chromium.launch({
@@ -170,7 +170,7 @@ async function createBrowserSession() {
       for (const header of headers) {
         if (
           header.name.toLowerCase() === 'set-cookie' &&
-          header.value.includes('better-auth.session_token=')
+          header.value.includes('matport.session_token=')
         ) {
           fixture.metrics.sessionCookie = {
             hostOnly: !/;\s*domain=/i.test(header.value),
@@ -344,7 +344,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   const signedIn = await passkeySignIn(setup.page);
   assertSameAccount(signedIn, accountId, 'the original authenticator signs into the same canonical identity');
   assert.deepEqual(fixture.metrics.sessionCookie, { hostOnly: true, secure: true, httpOnly: true, sameSiteLax: true });
-  const sessionCookie = (await setup.context.cookies(APP_ORIGIN)).find(item => item.name.endsWith('better-auth.session_token'));
+  const sessionCookie = (await setup.context.cookies(APP_ORIGIN)).find(item => item.name.endsWith('matport.session_token'));
   assert.ok(sessionCookie, 'MatPort issued a browser session cookie');
   await signOutAndAssertInvalidated(setup.page);
   const oldSession = await fetch(`${candidate.localUrl}/api/auth/get-session`, {
@@ -356,7 +356,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   const secondCredential = await createBrowserSession();
   await goToApp(secondCredential.page);
   const ownerCookies = await setup.context.cookies(APP_ORIGIN);
-  assert.ok(ownerCookies.some(cookie => cookie.name.endsWith('better-auth.session_token')));
+  assert.ok(ownerCookies.some(cookie => cookie.name.endsWith('matport.session_token')));
   await secondCredential.context.addCookies(ownerCookies);
   await secondCredential.page.reload({ waitUntil: 'domcontentloaded' });
   assertSameAccount(
