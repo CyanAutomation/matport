@@ -365,7 +365,7 @@ async function addVirtualPasskey(browser, fixture, candidate) {
     await page.getByRole('dialog').waitFor({ state: 'visible' });
     await page.getByLabel('Email').fill(email);
     await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
-    const matportSession = await readSession(page);
+    const matportSession = await readSession(page).catch(() => null);
     if (!matportSession?.user?.id) {
       const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
       const cookieNames = (await context.cookies(APP_ORIGIN)).map(cookie => cookie.name);
