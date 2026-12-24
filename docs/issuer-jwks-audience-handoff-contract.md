@@ -170,6 +170,20 @@ missing/conflicting mappings, profile change, and route-only rollback. Keiko
 three local implementation refs are unpushed; the hosted package is not
 provisioned and the production pilot remains default-off and NO-GO.
 
+Fallow ran with each repository's unchanged `new-only` gate against
+`origin/main`. Keiko was clean. MatPort returned `warn` with one introduced
+and two worsened complexity findings in the expanded route rehearsal test;
+dead code and duplication were zero. MatMetrics returned `warn` with six
+introduced and two worsened complexity findings; dead code and duplication
+were zero. No threshold, exclusion, or suppression changed.
+
+The locked local check results were: MatMetrics `npm run verify` passed with
+1,255 app tests, 38 Auth Worker tests, typechecks, production build, and Go
+tests; MatPort passed 42 package tests, 2 identity-split tests, dry-run build,
+typecheck, and local migration check; Keiko passed 138 tests, typecheck,
+contract check, and dependency audit with zero vulnerabilities. The exact
+cross-repository browser route rehearsal passed 1/1 above.
+
 ## Review boundary
 
 This contract was approved before adding the MatPort issuer to local MatMetrics

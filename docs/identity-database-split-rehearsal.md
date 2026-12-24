@@ -114,6 +114,16 @@ Worker origins. It reconstructs same-origin Fetch Metadata only when the
 request and initiating frame match the exact test origin. Production handoff
 remains default-off.
 
+The related locked checks passed on the local implementation refs: MatPort
+`npm test` (6 files, 42 tests), `npm run test:identity-split` (2/2 with three
+synthetic identities), dry-run build, typecheck, and local D1 migration check;
+MatMetrics `npm run verify` (1,255 app tests, 38 Auth Worker tests, typechecks,
+production build, and Go tests); Keiko `npm test` (15 files, 138 tests),
+typecheck, contract check, and dependency audit. Fallow details are in the
+issuer contract. The Go 1.26.0 toolchain was used from a checksum-verified
+user-local `/tmp` install because the environment's `/usr/bin/go` is a
+different CLI.
+
 The route harness refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this does not add a runtime mapping lookup to product routes.
 
 After the application route has switched to MatPort identity, the browser changes the synthetic profile through MatPort's existing user-update endpoint. The route-only rollback phase briefly freezes MatPort profile updates, replays the original mapping twice, and calls MatMetrics' actual route dispatcher again. It verifies the changed profile remains in MatPort under the same canonical ID, the MatMetrics preferences and existing Keiko session remain attached to that ID, the legacy profile did not become a second write, and MatPort remains the writable identity store. No writer handback is implemented or rehearsed.
