@@ -147,7 +147,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 36af3adc820659aaffa90f3a226050afac0913f3
+          ref: 3e2c0dcd23341bf15611959936ed6e675ad45291
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

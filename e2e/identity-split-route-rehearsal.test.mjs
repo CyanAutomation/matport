@@ -26,7 +26,7 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = '36af3adc820659aaffa90f3a226050afac0913f3';
+const MATMETRICS_REVISION = '3e2c0dcd23341bf15611959936ed6e675ad45291';
 const KEIKO_REVISION = 'e7f832de07b41e9c0853f2329c93fed2ebb113c4';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 
@@ -340,6 +340,7 @@ async function addVirtualPasskey(browser, fixture, candidate) {
 
     await candidate.seed(email, canonicalId);
     await fixture.restartFrontend({
+      MATMETRICS_E2E_ALLOWED_HTTP_ORIGIN: `${fixture.authWorkerUrl},${candidate.localUrl}`,
       MATMETRICS_AUTH_ISSUER: APP_ORIGIN,
       MATMETRICS_AUTH_JWKS_URL: `${fixture.authWorkerUrl}/api/auth/jwks`,
       MATMETRICS_AUTH_AUDIENCE: 'matmetrics-api',
