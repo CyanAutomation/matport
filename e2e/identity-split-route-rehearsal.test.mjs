@@ -238,8 +238,11 @@ async function readSession(page, timeoutMs = 20_000) {
 async function addVirtualPasskey(browser, fixture, candidate) {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const localProxyFailures = [];
+  const authStatuses = [];
+  const clientErrors = [];
   const routeLifecycle = createBrowserRouteLifecycle(context, localProxyFailures);
   const page = await context.newPage();
+  page.on('pageerror', error => clientErrors.push(error.name));
   const cdp = await context.newCDPSession(page);
   await cdp.send('WebAuthn.enable');
   const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
@@ -263,6 +266,9 @@ async function addVirtualPasskey(browser, fixture, candidate) {
       timeout: 10_000,
       headers: { ...headers, 'accept-encoding': 'identity' },
     });
+    if (requestUrl.pathname.startsWith('/api/auth/')) {
+      authStatuses.push(`${route.request().method()} ${requestUrl.pathname} ${response.status()}`);
+    }
     if (requestUrl.pathname === '/api/auth/passkey/generate-register-options' && response.ok()) {
       const body = await response.json().catch(() => null);
       const rpId = body?.rp?.id ?? body?.options?.rp?.id ?? body?.publicKey?.rp?.id;
@@ -360,6 +366,11 @@ async function addVirtualPasskey(browser, fixture, candidate) {
     await page.getByLabel('Email').fill(email);
     await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
     const matportSession = await readSession(page);
+    if (!matportSession?.user?.id) {
+      const alerts = await page.getByRole('alert').allInnerTexts().catch(() => []);
+      const cookieNames = (await context.cookies(APP_ORIGIN)).map(cookie => cookie.name);
+      throw new Error(`MatPort session missing after passkey sign-in (auth=${authStatuses.join(';') || 'none'}, alerts=${alerts.join(';') || 'none'}, cookies=${cookieNames.join(',') || 'none'}, proxy=${localProxyFailures.join(';') || 'none'}, client-errors=${clientErrors.join(',') || 'none'})`);
+    }
     assert.equal(matportSession.user.id, canonicalId, 'the same virtual credential signs into the backfilled MatPort identity');
     const cookie = (await context.cookies(APP_ORIGIN)).find((item) => item.name.endsWith('matport.session_token'));
     assert.ok(cookie, 'MatPort issued its distinct browser session cookie');
