@@ -95,7 +95,10 @@ export async function runMappingPreflight({ canonicalId, mode, database, cwd, co
     await writeFile(queryPath, query, { mode: 0o600 });
     const args = ['d1', 'execute', database, mode === 'local' ? '--local' : '--remote', '--config', config];
     if (mode === 'local') args.push('--persist-to', persistTo);
-    args.push('--file', queryPath, '--json');
+    // Remote --file uses D1's import API and returns import metadata instead
+    // of SELECT rows. Query mode returns the counts without importing a file.
+    if (mode === 'remote') args.push('--command', query, '--json');
+    else args.push('--file', queryPath, '--json');
     const result = spawnSync(wrangler, args, {
       cwd,
       encoding: 'utf8',
