@@ -11,6 +11,15 @@ const issuer = 'http://localhost:9002';
 const testUserId = 'synthetic-contract-user';
 const issuedAt = Math.floor(Date.now() / 1000);
 
+function tamperEd25519Signature(token: string): string {
+  const parts = token.split('.');
+  const signature = Buffer.from(parts[2] ?? '', 'base64url');
+  if (parts.length !== 3 || signature.length !== 64) throw new Error('Invalid Ed25519 JWT');
+  // Change the scalar while preserving the encoded point and JWT structure.
+  signature[32] = signature[32]! ^ 0x01;
+  return `${parts[0]}.${parts[1]}.${signature.toString('base64url')}`;
+}
+
 async function makeTestKey() {
   const { privateKey, publicKey } = await generateKeyPair('EdDSA', { crv: 'Ed25519' });
   const jwk = {
@@ -80,6 +89,18 @@ async function verifyKeikoContract(
 }
 
 describe('existing consumer token contracts', () => {
+  it('changes exactly one decoded signature byte in the tamper fixture', () => {
+    const original = Buffer.alloc(64, 0xff);
+    const token = `header.payload.${original.toString('base64url')}`;
+    const [header, payload, encoded] = tamperEd25519Signature(token).split('.');
+    const changed = Buffer.from(encoded!, 'base64url');
+    const expected = Buffer.from(original);
+    expected[32] = expected[32]! ^ 0x01;
+    expect([header, payload]).toEqual(['header', 'payload']);
+    expect(changed).toEqual(expected);
+    expect(changed).not.toEqual(original);
+  });
+
   it('keeps MatMetrics and Keiko audiences separate and pins the identity claims', async () => {
     const { privateKey, localJwks } = await makeTestKey();
     const matmetrics = await makeToken(privateKey, {
@@ -100,12 +121,13 @@ describe('existing consumer token contracts', () => {
   it('rejects invalid signatures, issuer and audience mismatches, and expired tokens', async () => {
     const { privateKey, localJwks } = await makeTestKey();
     const token = await makeToken(privateKey, { audience: 'matmetrics-api' });
-    const [header, payload, signature] = token.split('.');
-    const tampered = `${header}.${payload}.${signature!.startsWith('A') ? 'B' : 'A'}${signature!.slice(1)}`;
+    const tampered = tamperEd25519Signature(token);
     const verifyMatMetrics = (value: string) => jwtVerify(value, localJwks, {
       algorithms: ['EdDSA'], issuer, audience: 'matmetrics-api',
     });
-    await expect(verifyMatMetrics(tampered)).rejects.toThrow();
+    await expect(verifyMatMetrics(tampered)).rejects.toMatchObject({
+      code: 'ERR_JWS_SIGNATURE_VERIFICATION_FAILED',
+    });
     await expect(jwtVerify(token, localJwks, {
       algorithms: ['EdDSA'], issuer: 'https://wrong-issuer.example', audience: 'matmetrics-api',
     })).rejects.toThrow();
