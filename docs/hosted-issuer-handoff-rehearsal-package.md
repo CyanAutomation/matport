@@ -6,13 +6,17 @@ package scopes a separate hosted rehearsal only. It does not authorize
 provisioning, production deployment, live alias changes, production variables,
 or real email.
 
-The exact local cross-repository route rehearsal passed on MatPort code
-`beea94c36de2908c652c187c7f164d603f83b2a2`, MatMetrics
-`56710506e643c295f0d67c1485b18b81e8808295`, and Keiko
-`ec490edd0aaf90753edb15e505e0576e374786ad`. These code refs are published in
-MatPort #28, MatMetrics #1034, and Keiko #95 for review. Hosted behavior,
-resource bindings, and the hosted D1 count-lag preflight have not been
-exercised.
+The current reviewed main refs for this rehearsal are MatPort
+`9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` (#31), MatMetrics
+`68fb5c23c2eb4b50c7c470a8d4938b7541308a47` (#1036), and Keiko Dojo
+`cc009346a15ff997e13a9fd29bfd17027cc403b9` (#96). All three PRs are merged
+and their post-merge CI is green. Hosted behavior, resource bindings, and the
+hosted D1 count-lag preflight have not been exercised on these refreshed refs.
+The refreshed local cross-repository browser route rehearsal passed 1/1 on
+these exact refs, using synthetic identities and three disposable local D1s.
+It verified recovery and session revocation, linked preferences and the Keiko
+session, profile continuity, and route-only rollback. Physical-device passkeys,
+hosted ingress, deployment, real accounts, and real email were not exercised.
 
 ## Purpose and boundary
 
