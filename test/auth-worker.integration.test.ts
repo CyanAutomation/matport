@@ -180,6 +180,23 @@ describe('MatPort local auth Worker', () => {
       .bind('framework-gate@example.test').first()).toBeNull();
   });
 
+  it('uses a separate session cookie prefix only when the pilot environment requests it', async () => {
+    const account = await seedSyntheticAccount('matport-cookie-prefix-user', 'matport-cookie-prefix@example.test');
+    const pilotWorker = createWorker({
+      ...env,
+      AUTH_COOKIE_PREFIX: 'matport',
+      AUTH_SIGNUP_ENABLED: 'false',
+    } as AuthEnvironment, emailAdapter);
+    const response = await pilotWorker.fetch(request('/sign-in/email', {
+      method: 'POST',
+      body: { email: account.email, password: account.password },
+    }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toMatch(/(?:__Secure-)?matport\.session_token=/);
+    expect(response.headers.get('set-cookie')).not.toMatch(/better-auth\.session_token=/);
+    expect(response.headers.get('set-cookie')).not.toMatch(/;\s*Domain=/i);
+  });
+
   it('keeps passkey enrolment off by default and permits it only with explicit local opt-in', async () => {
     const account = await seedSyntheticAccount();
     const cookie = await signIn(account);

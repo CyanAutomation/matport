@@ -17,26 +17,43 @@ The post-split MatMetrics D1 has no Better Auth `user` table and no cross-databa
 
 ### One-account gate candidate
 
-The route rehearsal pins MatMetrics `14dabc47e985ec12c0fc1787cd86b1e7173743a8`
-and Keiko `10c37b9f2363c2d0264e56b476a889fe7a391ed4` to include the pending
-gate and issuer rejection regression. These are review commits, not merged
-production refs. Update the pins to reviewed merge commits when available.
-The older pins below describe the earlier split baseline.
+The current exact route rehearsal passed on these local implementation refs:
+
+| Repository | Exact tested ref | Relationship to reviewed main |
+| --- | --- | --- |
+| MatPort | `ba2aa62e0ed18ca305dcd8890356d9e2a1d39863` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
+| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
+| Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
+
+These are the exact implementation refs exercised by the local route rehearsal.
+MatPort #28 also contains follow-up passkey fixture and documentation changes;
+MatMetrics #1034 and Keiko #95 are pinned to the refs above. The PRs are open
+for review. Keiko's code retains #93's alternate-issuer rejection and adds the
+approved pilot issuer pair. MatMetrics adds the approved handoff and exact
+verifier pairs. The browser fixture uses the ordinary same-origin sign-in
+route and server-side handoff; it does not explicitly select the candidate
+Worker.
 
 The server gate checks the actual signed app mapping. Existing legacy sessions
 remain readable; the legacy writer guard blocks the enrolled identity in pilot
-and rollback modes. A MatPort session retains MatPort as writer after the
-application route rolls back. The local fixture uses separate pinned verifiers;
-it does not establish coexistence of issuers in a live service. The current
-single issuer contracts and browser sign-in handoff require review before any
-activation. Production remains NO-GO.
+and rollback modes. The browser route fixture uses ordinary same-origin sign-in
+and the server-side handoff; it does not explicitly select the candidate
+Worker. Its issuer/JWKS/audience contract is approved for local implementation
+and testing only. A MatPort session retains MatPort as writer after the
+application route rolls back. Production remains NO-GO.
 
-Use Node 24.22.3 and npm 11.19.1. The test reads the real MatMetrics migrations from a sibling checkout and invokes Wrangler with `--local` for every database operation.
+For `npm run test:identity-split`, use Node 24.22.3 and npm 11.19.1. The test reads the real MatMetrics migrations from a sibling checkout and invokes Wrangler with `--local` for every database operation.
 
 ```sh
 git clone https://github.com/CyanAutomation/matport.git
 git clone https://github.com/CyanAutomation/matmetrics.git
-git -C matmetrics checkout a1b45cf5d46a28767d07ece53e6fb49e914d603e
+git clone https://github.com/CyanAutomation/keiko-dojo.git
+git -C matport fetch origin codex/issuer-handoff-20261224
+git -C matport checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
+git -C matmetrics fetch origin codex/issuer-handoff-20261224
+git -C matmetrics checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
+git -C keiko-dojo fetch origin codex/issuer-handoff-20261224
+git -C keiko-dojo checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
 cd matport
 npm ci
 MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
@@ -44,15 +61,15 @@ MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
 
 The test creates uniquely named legacy MatMetrics, MatPort identity, and MatMetrics app D1s under a temporary directory. It deletes their state in a `finally` block. Do not remove `--local` or add `--remote` when changing this harness.
 
-The latest reported end-to-end run used the following pinned revisions:
+The earlier three-D1 split baseline used the following pinned revisions:
 
 | Repository | Revision | Required runtime |
 | --- | --- | --- |
 | MatPort (codex/local-recovery-rehearsal) | `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` | Node 24 for the MatPort package; Node 26 for this runner |
-| MatMetrics | `a1b45cf5d46a28767d07ece53e6fb49e914d603e` | Node 26 |
+| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Node 26 |
 | Keiko Dojo | `e55e7a145de974456edf9bf1241a8d34dddc7b36` | Node 26 |
 
-Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26. The latest recorded run used MatPort `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` on `codex/local-recovery-rehearsal`; the command binds the revision guard to the exact local candidate checkout so later documentation commits do not stale it:
+Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26. The historical split baseline used MatPort `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` on `codex/local-recovery-rehearsal`; the current route regression uses the exact pins stated above and binds the revision guard to the local MatPort checkout:
 
 ```sh
 cd matport && npm ci
@@ -65,7 +82,11 @@ MATMETRICS_CHECKOUT="$PWD" KEIKO_DOJO_LOCAL_ROOT=../keiko-dojo \
   node --import tsx --test ../matport/e2e/identity-split-route-rehearsal.test.mjs
 ```
 
-The runner verifies all three pins and requires clean MatMetrics and Keiko checkouts. It uses a local Chromium executable at `/usr/bin/chromium` when present; otherwise it uses Playwright's installed Chromium. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local browser path when needed.
+The runner verifies all three pins and requires clean MatMetrics and Keiko
+checkouts. It uses a local Chromium executable at `/usr/bin/chromium` when
+present; otherwise it uses Playwright's installed Chromium. Set
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE` to a local browser path when needed. Run from
+the MatMetrics checkout so `tsx` loads its `@/` TypeScript path mapping.
 
 Run the three-D1 split fixture with Node 24 from MatPort:
 
@@ -85,7 +106,32 @@ Both commands use local Wrangler D1 storage only. Do not pass credentials or use
 
 The end-to-end test uses the same three ownership roles with disposable local D1s: the real MatMetrics Auth Worker as the legacy source, the real MatPort Worker as the identity target, and the real MatMetrics Data Worker as app-data owner. A fourth disposable D1 holds a synthetic pre-existing Keiko session. It creates and verifies one synthetic account using the fixture's fake inbox, registers one Chromium virtual passkey, backfills its profile and public passkey record, and signs into the actual MatPort Worker with that same credential. It then obtains the existing MatMetrics API bearer token, checks that `sub` and `appUserId` equal the original canonical ID, and calls MatMetrics' actual API route dispatcher for preferences and sessions. Preferences come from the local MatMetrics Data Worker; the session comes from a local Keiko Worker through the server-side token gateway. The test checks that the short-lived Keiko token is sent only server-to-server and is absent from route response bodies and headers.
 
-The latest full local Node 26.15.1 run passed on the three pinned revisions above. It verified one synthetic verified account, one public virtual-passkey record, one test-only recovery link consumed exactly once, revocation of the prior session, and fresh password sign-in under the same canonical app-user ID. It also verified one pre-existing synthetic Keiko session, MatMetrics preferences, and one profile name update after the app-route switch. The Node 24 three-D1 fixture also passed with three synthetic identities. Account IDs, passwords, links, and D1 files are regenerated on each run.
+The current full local Node 26.15.1 browser route run passed 1/1 on the exact
+refs in the table above. It verified one synthetic verified account, one
+public virtual-passkey record, one test-only recovery link consumed once with
+replay rejected, revocation of the prior session, and fresh MatPort sign-in
+under the same canonical ID. It also verified failed missing/conflicting
+mappings, a changed profile, preserved MatMetrics preferences and the existing
+Keiko session after route-only rollback, no Keiko token in browser responses,
+and MatPort as the only identity writer. The Node 24 three-D1 fixture also
+passed with three synthetic identities. Account IDs, passwords, links, and D1
+files are regenerated on each run.
+
+The route harness uses an exact E2E allowlist for its two disposable auth
+Worker origins. It reconstructs same-origin Fetch Metadata only when the
+request and initiating frame match the exact test origin. Production handoff
+remains default-off.
+
+The related locked checks passed on the local implementation refs: MatPort
+`npm test` (6 files, 42 tests), `npm run test:identity-split` (2/2 with three
+synthetic identities), dry-run build, typecheck, and local D1 migration check;
+MatMetrics' full `npm run verify` (1,255 app tests, 38 Auth Worker tests,
+typechecks, production build, and Go tests) before the Fallow-only refactor,
+then 14 handoff, verifier, gateway, and route tests plus typecheck on the
+refactored PR head; Keiko `npm test` (15 files, 138 tests), typecheck, contract
+check, and dependency audit. Fallow details are in the issuer contract. The
+Go 1.26.0 toolchain was used from a checksum-verified user-local install
+because the environment's `/usr/bin/go` is a different CLI.
 
 The route harness refuses to dispatch a MatMetrics route unless the app D1 has exactly one `better-auth` mapping for the canonical provider subject. A missing mapping returns `409` before the app handler is called. The app D1's conflict trigger rejects a second provider link, and a separate-account canary checks that the original account's route response contains no other account's data. MatMetrics' current API handler still authenticates the signed canonical `sub`/`appUserId`; this does not add a runtime mapping lookup to product routes.
 
@@ -118,6 +164,14 @@ unset MATPORT_PILOT_CANONICAL_ID
 For any future operator run, the temporary Wrangler config must bind only `matmetrics-app-rehearsal` and use that D1's verified UUID. The command submits one fixed `SELECT` with `--remote` and performs no writes. Do not continue unless it returns `READY`; a blocked or failed query leaves routing unchanged. The disposable D1 used for this rehearsal has already been removed. The earlier Wrangler command remains unverified from this environment because Wrangler was not authenticated there.
 
 ### Hosted one-account pilot plan (separate approval)
+
+The [isolated hosted rehearsal package](hosted-issuer-handoff-rehearsal-package.md)
+is approval-ready and remains unprovisioned. It fixes one isolated Vercel
+project, four Workers, at most three D1s, one synthetic enrolled account and a
+canary, a 30-minute activation window, explicit cleanup and stop conditions,
+and the D1 count-lag rule: enumerate every list page, verify stable rows, then
+individually read each exact name/UUID and Worker binding before migrations.
+Aggregate list-count lag is acceptable only when those direct checks match.
 
 `READY` proves only that one remote mapping and app-user row satisfy the read-only gate. It does not prove hosted MatPort sign-in, recovery, Keiko access, or rollback. Keep those checks in a separate hosted rehearsal with its own resource and activation approval.
 

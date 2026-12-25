@@ -18,12 +18,20 @@ let browser;
 let candidate;
 let useCandidate = false;
 const closeSessions = new Set();
+const MATMETRICS_AUTH_CONTROL_PATHS = new Set([
+  '/api/auth/__handoff',
+  '/api/auth/__handoff/restore',
+]);
+
+function isAuthWorkerRequest(pathname) {
+  return pathname.startsWith('/api/auth/') && !MATMETRICS_AUTH_CONTROL_PATHS.has(pathname);
+}
 
 before(async () => {
   const source = process.env.MATMETRICS_CHECKOUT;
   assert.ok(source, 'MATMETRICS_CHECKOUT is required');
   const git = args => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim();
-  assert.equal(git(['rev-parse', 'HEAD']), '023efd33d107c572bc7d932a22c201d76e8e381d', 'MatMetrics source revision must match the reviewed pin');
+  assert.equal(git(['rev-parse', 'HEAD']), '56710506e643c295f0d67c1485b18b81e8808295', 'MatMetrics source revision must match the reviewed pin');
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics checkout must be clean');
   fixture = await startAuthPasskeyFixture();
   browser = await chromium.launch({
@@ -76,7 +84,7 @@ async function createBrowserSession() {
       return;
     }
 
-    const target = useCandidate && requestUrl.pathname.startsWith('/api/auth/') ? candidate.localUrl : fixture.frontendUrl;
+    const target = useCandidate && isAuthWorkerRequest(requestUrl.pathname) ? candidate.localUrl : fixture.frontendUrl;
     const localUrl = `${target}${requestUrl.pathname}${requestUrl.search}`;
     const headers = await route.request().allHeaders();
     // Chromium attaches Fetch Metadata after Playwright's interception point.
@@ -170,7 +178,7 @@ async function createBrowserSession() {
       for (const header of headers) {
         if (
           header.name.toLowerCase() === 'set-cookie' &&
-          header.value.includes('better-auth.session_token=')
+          header.value.includes('matport.session_token=')
         ) {
           fixture.metrics.sessionCookie = {
             hostOnly: !/;\s*domain=/i.test(header.value),
@@ -286,8 +294,9 @@ async function emailPasswordSignIn(page, email, password) {
   await waitForSession(page);
 }
 
-async function passkeySignIn(page) {
+async function passkeySignIn(page, email) {
   await openSignIn(page);
+  await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Use a passkey', exact: true }).click();
   try {
     return await waitForSession(page);
@@ -324,6 +333,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   await setup.page.getByRole('button', { name: 'Create account', exact: true }).click();
   const verificationLink = await fixture.inbox.waitForLink(email, 'verification', 0);
   await setup.page.goto(verificationLink, { waitUntil: 'commit' }).catch(() => { throw new Error('Could not open synthetic verification link'); });
+  await goToApp(setup.page);
   await emailPasswordSignIn(setup.page, email, password);
   const accountId = (await waitForSession(setup.page)).user.id;
   await openSignInMethods(setup.page);
@@ -341,22 +351,22 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
   assert.equal((await readSession(setup.page))?.user?.id ?? null, null, 'MatPort begins without a MatMetrics session');
   fixture.metrics.sessionCookie = null;
-  const signedIn = await passkeySignIn(setup.page);
+  const signedIn = await passkeySignIn(setup.page, email);
   assertSameAccount(signedIn, accountId, 'the original authenticator signs into the same canonical identity');
   assert.deepEqual(fixture.metrics.sessionCookie, { hostOnly: true, secure: true, httpOnly: true, sameSiteLax: true });
-  const sessionCookie = (await setup.context.cookies(APP_ORIGIN)).find(item => item.name.endsWith('better-auth.session_token'));
+  const sessionCookie = (await setup.context.cookies(APP_ORIGIN)).find(item => item.name.endsWith('matport.session_token'));
   assert.ok(sessionCookie, 'MatPort issued a browser session cookie');
   await signOutAndAssertInvalidated(setup.page);
   const oldSession = await fetch(`${candidate.localUrl}/api/auth/get-session`, {
     headers: { cookie: `${sessionCookie.name}=${sessionCookie.value}` },
   });
   assert.ok(!(await oldSession.json())?.user?.id, 'sign-out revokes the prior server session');
-  await passkeySignIn(setup.page);
+  await passkeySignIn(setup.page, email);
 
   const secondCredential = await createBrowserSession();
   await goToApp(secondCredential.page);
   const ownerCookies = await setup.context.cookies(APP_ORIGIN);
-  assert.ok(ownerCookies.some(cookie => cookie.name.endsWith('better-auth.session_token')));
+  assert.ok(ownerCookies.some(cookie => cookie.name.endsWith('matport.session_token')));
   await secondCredential.context.addCookies(ownerCookies);
   await secondCredential.page.reload({ waitUntil: 'domcontentloaded' });
   assertSameAccount(
@@ -376,14 +386,14 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   await secondCredential.context.clearCookies();
   await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
   assertSameAccount(
-    await passkeySignIn(setup.page),
+    await passkeySignIn(setup.page, email),
     accountId,
     'the original credential signs in independently under the canonical identity',
   );
   await signOutAndAssertInvalidated(setup.page);
   await secondCredential.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
   assertSameAccount(
-    await passkeySignIn(secondCredential.page),
+    await passkeySignIn(secondCredential.page, email),
     accountId,
     'the newly enrolled credential signs in independently under the canonical identity',
   );
@@ -434,7 +444,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
 
   await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
   assertSameAccount(
-    await passkeySignIn(setup.page),
+    await passkeySignIn(setup.page, email),
     accountId,
     'the remaining original credential still signs in after spare-key removal',
   );
@@ -452,7 +462,7 @@ test('hands a synthetic passkey to real MatPort handlers without exporting the p
   await recovery.page.getByText('Password updated', { exact: true }).waitFor({ state: 'visible' });
   await waitForSignedOut(setup.page);
   await setup.page.goto(APP_ORIGIN, { waitUntil: 'domcontentloaded' });
-  assertSameAccount(await passkeySignIn(setup.page), accountId, 'the original passkey remains usable after recovery');
+  assertSameAccount(await passkeySignIn(setup.page, email), accountId, 'the original passkey remains usable after recovery');
   await signOutAndAssertInvalidated(setup.page);
   assert.equal((await (await fetch(`${candidate.localUrl}/__test/outbound`)).json()).rejectedOutbound, 0);
   assert.equal((await (await fetch(`${fixture.authWorkerUrl}/__test/outbound`)).json()).rejectedOutbound, 0);
