@@ -877,7 +877,11 @@ test('rehearses recovery, MatPort identity backfill, MatMetrics routes, Keiko ga
     );
     assert.equal(fixture.inbox.unexpectedRequests(), 0, 'the synthetic inbox received no unexpected requests');
 
-    t.diagnostic(`Passed: ${account.email} was verified as “Synthetic Split Account”, backfilled with one public virtual-passkey row, recovered through one test-only reset link (single-use), and freshly signed into MatPort with canonical ID ${canonicalId}; the pre-reset session was revoked. Fake inbox messages=${fixture.inbox.messages.length}; mapping retries remained unique; missing/conflicting map checks failed closed; the changed profile, MatMetrics preferences, and Keiko session remained on that ID after route-only rollback; MatPort remained sole identity writer.`);
+    const summary = `Passed: the synthetic legacy canary and enrolled identity completed the browser route rehearsal, single-use recovery, session revocation, and route-only rollback. Preferences and the Keiko session remained linked; MatPort remained the sole identity writer. Fake inbox messages=${fixture.inbox.messages.length}.`;
+    const sensitiveValues = [account.email, account.password, canonicalId, account.cookie, account.apiToken, ...issuedKeikoTokens];
+    const includesSensitiveValue = sensitiveValues.some((value) => value.length > 0 && summary.includes(value));
+    assert.equal(includesSensitiveValue, false, 'rehearsal diagnostics must not expose identity or token material');
+    t.diagnostic(summary);
     t.diagnostic('Not exercised: existing source sessions were not backfilled; physical-device passkeys were not used; no password hash transfer, production account, email delivery, deployment, or writer handback was attempted.');
   } finally {
     globalThis.fetch = originalFetch;

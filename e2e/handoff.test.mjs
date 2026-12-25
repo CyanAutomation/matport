@@ -34,9 +34,12 @@ before(async () => {
   assert.equal(git(['rev-parse', 'HEAD']), '73ea75cda78da99902628622fc2a1ff0e7c195d3', 'MatMetrics source revision must match the reviewed pin');
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics checkout must be clean');
   fixture = await startAuthPasskeyFixture();
+  const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
   browser = await chromium.launch({
     headless: true,
+    ...(executablePath ? { executablePath } : {}),
     args: [
+      ...(executablePath ? ['--no-sandbox'] : []),
       '--host-resolver-rules=MAP * ~NOTFOUND',
       '--disable-background-networking',
       '--disable-component-update',
