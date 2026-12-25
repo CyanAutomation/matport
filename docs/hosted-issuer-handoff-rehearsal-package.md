@@ -6,13 +6,17 @@ package scopes a separate hosted rehearsal only. It does not authorize
 provisioning, production deployment, live alias changes, production variables,
 or real email.
 
-The exact local cross-repository route rehearsal passed on MatPort code
-`beea94c36de2908c652c187c7f164d603f83b2a2`, MatMetrics
-`56710506e643c295f0d67c1485b18b81e8808295`, and Keiko
-`ec490edd0aaf90753edb15e505e0576e374786ad`. These code refs are published in
-MatPort #28, MatMetrics #1034, and Keiko #95 for review. Hosted behavior,
-resource bindings, and the hosted D1 count-lag preflight have not been
-exercised.
+The current reviewed main refs for this rehearsal are MatPort
+`9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` (#31), MatMetrics
+`68fb5c23c2eb4b50c7c470a8d4938b7541308a47` (#1036), and Keiko Dojo
+`cc009346a15ff997e13a9fd29bfd17027cc403b9` (#96). All three PRs are merged
+and their post-merge CI is green. Hosted behavior, resource bindings, and the
+hosted D1 count-lag preflight have not been exercised on these refreshed refs.
+The refreshed local cross-repository browser route rehearsal passed 1/1 on
+these exact refs, using synthetic identities and three disposable local D1s.
+It verified recovery and session revocation, linked preferences and the Keiko
+session, profile continuity, and route-only rollback. Physical-device passkeys,
+hosted ingress, deployment, real accounts, and real email were not exercised.
 
 ## Purpose and boundary
 
@@ -65,6 +69,25 @@ operator-only inbox credential that expires within ten minutes. Do not use a
 real email address or route mail to a public inbox. Keep test passwords,
 Access credentials, service tokens, handoff secret, canonical ID, and generated
 credentials out of logs, reports, Pages, browser code, URLs, and source.
+
+Configure each isolated Better Auth Worker with its own exact Worker origin as
+`AUTH_PUBLIC_URL`/`MATMETRICS_AUTH_PUBLIC_URL`, the exact isolated Vercel origin
+as its frontend/trusted origin, and that Vercel hostname as its passkey RP ID.
+Do not deploy the checked-in
+`workers/matmetrics-auth/wrangler.rehearsal.jsonc` unchanged; its frontend
+origin still names the live `matmetrics-teal.vercel.app` host.
+
+Build the isolated legacy Auth Worker from the pinned MatMetrics source with
+`npm run rehearsal:build -- --shared-app`. This bundle aliases Resend to
+`rehearsal/shared-app-fake-resend.mjs`, which accepts only
+`synthetic-canary@example.test`, verifies that fixture in the isolated D1, and
+makes no outbound email call. Set `MATMETRICS_REHEARSAL_FAKE_EMAILS=true`,
+`MATMETRICS_AUTH_EMAIL_FROM` to an `.example.test` sender, and a nonempty,
+throwaway `RESEND_API_KEY` only to satisfy the Worker configuration check; do
+not use a real Resend credential. Missing the key or sender returns JSON
+`503 AUTH_EMAIL_DELIVERY_UNAVAILABLE` before Better Auth. That response is
+distinct from the preserved plain-text 403, which has no Worker error code.
+Run the pinned Worker’s `npm run test:rehearsal` suite before deployment.
 
 ## D1 count-lag preflight
 

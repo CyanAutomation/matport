@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 73ea75cda78da99902628622fc2a1ff0e7c195d3
+          ref: 68fb5c23c2eb4b50c7c470a8d4938b7541308a47
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 73ea75cda78da99902628622fc2a1ff0e7c195d3
+          ref: 68fb5c23c2eb4b50c7c470a8d4938b7541308a47
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -148,7 +148,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 73ea75cda78da99902628622fc2a1ff0e7c195d3
+          ref: 68fb5c23c2eb4b50c7c470a8d4938b7541308a47
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

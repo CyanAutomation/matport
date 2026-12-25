@@ -21,18 +21,16 @@ The current exact route rehearsal passed on these local implementation refs:
 
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
-| MatPort | `ba2aa62e0ed18ca305dcd8890356d9e2a1d39863` | Based on `3a36d1debaacf171bff14ebb45013f259f9d8bf7` (#26 merged) |
-| MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Based on `da5df3f9caabbdf4b9915ad0d4fb810971dfc98d` (#1033 merged) |
-| Keiko Dojo | `ec490edd0aaf90753edb15e505e0576e374786ad` | Based on `280698f08e46f7b5669cd17512fa4240a513c335` (#93 merged) |
+| MatPort | `9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` | Current main (#31 merged) |
+| MatMetrics | `68fb5c23c2eb4b50c7c470a8d4938b7541308a47` | Current main (#1036 merged) |
+| Keiko Dojo | `cc009346a15ff997e13a9fd29bfd17027cc403b9` | Current main (#96 merged) |
 
-These are the exact implementation refs exercised by the local route rehearsal.
-MatPort #28 also contains follow-up passkey fixture and documentation changes;
-MatMetrics #1034 and Keiko #95 are pinned to the refs above. The PRs are open
-for review. Keiko's code retains #93's alternate-issuer rejection and adds the
-approved pilot issuer pair. MatMetrics adds the approved handoff and exact
-verifier pairs. The browser fixture uses the ordinary same-origin sign-in
-route and server-side handoff; it does not explicitly select the candidate
-Worker.
+These are the exact current main refs for the refreshed local route rehearsal.
+MatPort #31, MatMetrics #1036, and Keiko #96 are merged. Keiko's code retains
+the alternate-issuer rejection and adds the approved pilot issuer pair.
+MatMetrics adds the approved handoff and exact verifier pairs. The browser
+fixture uses the ordinary same-origin sign-in route and server-side handoff;
+it does not explicitly select the candidate Worker.
 
 The server gate checks the actual signed app mapping. Existing legacy sessions
 remain readable; the legacy writer guard blocks the enrolled identity in pilot
@@ -48,12 +46,9 @@ For `npm run test:identity-split`, use Node 24.22.3 and npm 11.19.1. The test re
 git clone https://github.com/CyanAutomation/matport.git
 git clone https://github.com/CyanAutomation/matmetrics.git
 git clone https://github.com/CyanAutomation/keiko-dojo.git
-git -C matport fetch origin codex/issuer-handoff-20261224
-git -C matport checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
-git -C matmetrics fetch origin codex/issuer-handoff-20261224
-git -C matmetrics checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
-git -C keiko-dojo fetch origin codex/issuer-handoff-20261224
-git -C keiko-dojo checkout -b codex/issuer-handoff-20261224 origin/codex/issuer-handoff-20261224
+git -C matport checkout --detach 9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de
+git -C matmetrics checkout --detach 68fb5c23c2eb4b50c7c470a8d4938b7541308a47
+git -C keiko-dojo checkout --detach cc009346a15ff997e13a9fd29bfd17027cc403b9
 cd matport
 npm ci
 MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
