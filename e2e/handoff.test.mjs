@@ -31,7 +31,7 @@ before(async () => {
   const source = process.env.MATMETRICS_CHECKOUT;
   assert.ok(source, 'MATMETRICS_CHECKOUT is required');
   const git = args => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim();
-  assert.equal(git(['rev-parse', 'HEAD']), '68fb5c23c2eb4b50c7c470a8d4938b7541308a47', 'MatMetrics source revision must match the reviewed pin');
+  assert.equal(git(['rev-parse', 'HEAD']), 'cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a', 'MatMetrics source revision must match the reviewed pin');
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics checkout must be clean');
   fixture = await startAuthPasskeyFixture();
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;

@@ -60,8 +60,8 @@ The legacy mapping fixture remains under `test/fixtures/migrations`, outside the
 
 Source snapshots used for this slice:
 
-- MatPort reviewed main and issuer handoff: `9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` (#31 merged).
-- MatMetrics reviewed main and issuer handoff: `68fb5c23c2eb4b50c7c470a8d4938b7541308a47` (#1036 merged).
+- MatPort reviewed main and issuer handoff: `6c0a3c45ca6f5d9efa604fefeca9859a66560a80` (#32 merged).
+- MatMetrics reviewed main and issuer handoff: `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` (#1037 merged).
 - MatMetrics passkey-policy compatibility reference: `023efd33d107c572bc7d932a22c201d76e8e381d` (pinned PR #6 browser source and auth Worker). It gates registration on `MATMETRICS_PASSKEY_ENROLMENT_ENABLED === "true"` and rejects removal of an owner's final passkey with `409 LAST_PASSKEY_REQUIRED`.
 - Keiko Dojo reviewed main: `cc009346a15ff997e13a9fd29bfd17027cc403b9` (#96 merged).
 
@@ -94,11 +94,11 @@ KEIKO_DOJO_LOCAL_ROOT="../keiko-dojo" node --import tsx --test scripts/keiko-loc
 
 Each test creates and removes disposable local D1s and test-only keys. During the switch phase, the actual MatPort Worker signs in the synthetic account and issues a token accepted by the actual local Keiko Worker through MatMetrics' existing server-side gateway. Keiko trusts only MatPort for that request. The test also mints a correctly scoped, five-minute token from the actual old MatMetrics issuer and proves Keiko rejects it, checks the MatPort app audience and identity mismatch, and verifies the session cookie and downstream token stay on their respective sides of the boundary. Keiko's API tests continue to reject expired and insufficiently scoped tokens; the MatMetrics baseline retains the `backups:restore` versus `backups:write` regression. The rehearsal does not deploy Workers or change hosted auth routing.
 
-The separate `issuer-switch-rehearsal` CI job runs the MatMetrics baseline, the MatPort issuer switch, then the MatMetrics baseline again as rollback proof. It checks out MatMetrics at `68fb5c23c2eb4b50c7c470a8d4938b7541308a47` and Keiko Dojo at `cc009346a15ff997e13a9fd29bfd17027cc403b9`. It uses synthetic accounts, three disposable local D1 databases, generated test keys and the fake email path. No application or Cloudflare production credentials are configured. The job is deliberately non-blocking with `continue-on-error: true` while its CI history is established. This documents the configured workflow; a successful GitHub Actions run is still required before calling the CI proof passed.
+The separate `issuer-switch-rehearsal` CI job runs the MatMetrics baseline, the MatPort issuer switch, then the MatMetrics baseline again as rollback proof. It checks out MatMetrics at `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` and Keiko Dojo at `cc009346a15ff997e13a9fd29bfd17027cc403b9`. It uses synthetic accounts, three disposable local D1 databases, generated test keys and the fake email path. No application or Cloudflare production credentials are configured. The job is deliberately non-blocking with `continue-on-error: true` while its CI history is established. This documents the configured workflow; a successful GitHub Actions run is still required before calling the CI proof passed.
 
 ## Local identity database split proof
 
-The focused rehearsal is documented in [the identity database split runbook](docs/identity-database-split-rehearsal.md). It runs against MatMetrics migration source `68fb5c23c2eb4b50c7c470a8d4938b7541308a47` and uses three temporary local D1 databases: legacy MatMetrics, MatPort identity, and post-split MatMetrics app data. Run it after `npm ci`:
+The focused rehearsal is documented in [the identity database split runbook](docs/identity-database-split-rehearsal.md). It runs against MatMetrics migration source `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` and uses three temporary local D1 databases: legacy MatMetrics, MatPort identity, and post-split MatMetrics app data. Run it after `npm ci`:
 
 ```sh
 MATMETRICS_CHECKOUT="../matmetrics" npm run test:identity-split

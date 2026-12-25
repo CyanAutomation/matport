@@ -7,8 +7,8 @@ provisioning, production deployment, live alias changes, production variables,
 or real email.
 
 The current reviewed main refs for this rehearsal are MatPort
-`9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` (#31), MatMetrics
-`68fb5c23c2eb4b50c7c470a8d4938b7541308a47` (#1036), and Keiko Dojo
+`6c0a3c45ca6f5d9efa604fefeca9859a66560a80` (#32), MatMetrics
+`cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` (#1037), and Keiko Dojo
 `cc009346a15ff997e13a9fd29bfd17027cc403b9` (#96). All three PRs are merged
 and their post-merge CI is green. Hosted behavior, resource bindings, and the
 hosted D1 count-lag preflight have not been exercised on these refreshed refs.
@@ -17,6 +17,23 @@ these exact refs, using synthetic identities and three disposable local D1s.
 It verified recovery and session revocation, linked preferences and the Keiko
 session, profile continuity, and route-only rollback. Physical-device passkeys,
 hosted ingress, deployment, real accounts, and real email were not exercised.
+
+## Ingress diagnosis · 25 December 2026
+
+The six historical 403 responses remain unattributed. Their records lack a
+connection status, Ray ID, and Worker entry marker. Earlier Access logs cannot
+be correlated to those responses. A 404 from the deleted Worker only established
+reachability. The refreshed local diagnostic passed 17 cases with simulated
+Access and SSO.
+
+A fresh isolated diagnostic from the approved Mac mini network path used
+synthetic requests and redacted correlation data. Cloudflare Access returned
+403 for the anonymous request before Worker entry. With Access authorization,
+the expected origin reached the Worker and returned 401 for invalid synthetic
+credentials. A wrong origin reached the Worker and returned 403 with
+`INVALID_ORIGIN`. These observations identify the layers for the fresh probes
+only. The diagnostic Worker, Access application and service token were removed
+and their absence verified. Production configuration was unchanged.
 
 ## Purpose and boundary
 

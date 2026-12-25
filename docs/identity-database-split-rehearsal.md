@@ -21,12 +21,12 @@ The current exact route rehearsal passed on these local implementation refs:
 
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
-| MatPort | `9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de` | Current main (#31 merged) |
-| MatMetrics | `68fb5c23c2eb4b50c7c470a8d4938b7541308a47` | Current main (#1036 merged) |
+| MatPort | `6c0a3c45ca6f5d9efa604fefeca9859a66560a80` | Current main (#32 merged) |
+| MatMetrics | `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` | Current main (#1037 merged) |
 | Keiko Dojo | `cc009346a15ff997e13a9fd29bfd17027cc403b9` | Current main (#96 merged) |
 
 These are the exact current main refs for the refreshed local route rehearsal.
-MatPort #31, MatMetrics #1036, and Keiko #96 are merged. Keiko's code retains
+MatPort #32, MatMetrics #1037, and Keiko #96 are merged. Keiko's code retains
 the alternate-issuer rejection and adds the approved pilot issuer pair.
 MatMetrics adds the approved handoff and exact verifier pairs. The browser
 fixture uses the ordinary same-origin sign-in route and server-side handoff;
@@ -46,8 +46,8 @@ For `npm run test:identity-split`, use Node 24.22.3 and npm 11.19.1. The test re
 git clone https://github.com/CyanAutomation/matport.git
 git clone https://github.com/CyanAutomation/matmetrics.git
 git clone https://github.com/CyanAutomation/keiko-dojo.git
-git -C matport checkout --detach 9bcb8f98ed1aa9fb2ac70f32c7326fd81639c5de
-git -C matmetrics checkout --detach 68fb5c23c2eb4b50c7c470a8d4938b7541308a47
+git -C matport checkout --detach 6c0a3c45ca6f5d9efa604fefeca9859a66560a80
+git -C matmetrics checkout --detach cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a
 git -C keiko-dojo checkout --detach cc009346a15ff997e13a9fd29bfd17027cc403b9
 cd matport
 npm ci
