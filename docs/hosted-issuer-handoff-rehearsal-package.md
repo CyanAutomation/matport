@@ -70,6 +70,25 @@ real email address or route mail to a public inbox. Keep test passwords,
 Access credentials, service tokens, handoff secret, canonical ID, and generated
 credentials out of logs, reports, Pages, browser code, URLs, and source.
 
+Configure each isolated Better Auth Worker with its own exact Worker origin as
+`AUTH_PUBLIC_URL`/`MATMETRICS_AUTH_PUBLIC_URL`, the exact isolated Vercel origin
+as its frontend/trusted origin, and that Vercel hostname as its passkey RP ID.
+Do not deploy the checked-in
+`workers/matmetrics-auth/wrangler.rehearsal.jsonc` unchanged; its frontend
+origin still names the live `matmetrics-teal.vercel.app` host.
+
+Build the isolated legacy Auth Worker from the pinned MatMetrics source with
+`npm run rehearsal:build -- --shared-app`. This bundle aliases Resend to
+`rehearsal/shared-app-fake-resend.mjs`, which accepts only
+`synthetic-canary@example.test`, verifies that fixture in the isolated D1, and
+makes no outbound email call. Set `MATMETRICS_REHEARSAL_FAKE_EMAILS=true`,
+`MATMETRICS_AUTH_EMAIL_FROM` to an `.example.test` sender, and a nonempty,
+throwaway `RESEND_API_KEY` only to satisfy the Worker configuration check; do
+not use a real Resend credential. Missing the key or sender returns JSON
+`503 AUTH_EMAIL_DELIVERY_UNAVAILABLE` before Better Auth. That response is
+distinct from the preserved plain-text 403, which has no Worker error code.
+Run the pinned Worker’s `npm run test:rehearsal` suite before deployment.
+
 ## D1 count-lag preflight
 
 Cloudflare list counts can lag after resource creation. Enumerate every list
