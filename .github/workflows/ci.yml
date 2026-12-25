@@ -25,6 +25,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run db:migrate:local
       - run: npm test
+      - run: node --test scripts/identity-pilot-preflight.test.mjs
 
   passkey-handoff:
     runs-on: ubuntu-latest
