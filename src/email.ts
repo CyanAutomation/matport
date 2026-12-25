@@ -62,8 +62,8 @@ export function isSafeAuthEmailUrl(
 /** A local sink that never sends email or exposes recovery tokens in logs. */
 export function createFakeEmailAdapter(): AuthEmailAdapter {
   return {
-    async send({ kind, to }) {
-      console.info(JSON.stringify({ event: 'local_fake_auth_email', kind, to }));
+    async send({ kind }) {
+      console.info(JSON.stringify({ event: 'local_fake_auth_email', kind }));
     },
   };
 }
