@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ingress from '../rehearsal/identity-ingress-probe';
 
@@ -21,7 +22,7 @@ const environment = {
   PILOT_INBOX_EXPIRES_AT: new Date(Date.now() + 60_000).toISOString(),
   BETTER_AUTH_SECRET: 'synthetic-test-secret-0123456789abcdef',
   IDENTITY_PROBE_ONLY: 'true',
-} as Parameters<typeof ingress.fetch>[1];
+} satisfies Parameters<typeof ingress.fetch>[1];
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -31,7 +32,10 @@ describe('isolated identity ingress probe', () => {
     const request = new Request(`${origin}/healthz?probe=${probe}`, {
       headers: { 'cf-ray': '0123456789abcdef-MAD', 'cf-access-jwt-assertion': 'private-assertion' },
     });
-    const response = await ingress.fetch(request, environment);
+    const withoutDatabaseAccess = Object.defineProperty({ ...environment }, 'DB', {
+      get() { throw new Error('The probe must not access D1'); },
+    });
+    const response = await ingress.fetch(request, withoutDatabaseAccess);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
     expect(log.mock.calls.map(([message]) => JSON.parse(String(message)))).toEqual([
@@ -52,5 +56,22 @@ describe('isolated identity ingress probe', () => {
       ...environment, IDENTITY_PROBE_ONLY: 'false',
     })).status).toBe(404);
     expect(log).not.toHaveBeenCalled();
+  });
+
+  it('requires a real binding before forwarding activated requests', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const request = new Request(`${origin}/healthz?probe=${probe}`);
+    const response = await ingress.fetch(request, { ...environment, IDENTITY_PROBE_ONLY: 'false', DB: env.DB });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true });
+    expect(log).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects invalid pilot configuration even for health probes', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const response = await ingress.fetch(new Request(`${origin}/healthz?probe=${probe}`), {
+      ...environment, PILOT_INBOX_EXPIRES_AT: 'invalid',
+    });
+    expect(response.status).toBe(404);
   });
 });

@@ -16,6 +16,10 @@ export type { AuthEmailAdapter, AuthEmailMessage };
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
+export function healthResponse(): Response {
+  return Response.json({ ok: true }, { headers: NO_STORE_HEADERS });
+}
+
 function passkeyEnrolmentDisabledResponse(): Response {
   return Response.json(
     {
@@ -124,7 +128,7 @@ export function createWorker(
     async fetch(request: Request): Promise<Response> {
       const url = new URL(request.url);
       if (url.pathname === '/healthz' && request.method === 'GET') {
-        return Response.json({ ok: true }, { headers: NO_STORE_HEADERS });
+        return healthResponse();
       }
 
       if (url.pathname === KEIKO_TOKEN_PATH) {

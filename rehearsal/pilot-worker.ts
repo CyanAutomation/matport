@@ -1,5 +1,5 @@
 import { createAuth, getAuthOriginConfiguration, type AuthEnvironment } from '../src/auth';
-import { createWorker } from '../src/index';
+import { createWorker, healthResponse } from '../src/index';
 import type { AuthEmailMessage } from '../src/email';
 import {
   handlePilotKeikoTokenExchange,
@@ -7,12 +7,13 @@ import {
   KEIKO_TOKEN_PATH,
 } from '../src/keiko-token-exchange';
 
-type PilotEnvironment = AuthEnvironment & {
+export type PilotConfiguration = Omit<AuthEnvironment, 'DB'> & {
   AUTH_PILOT_EMAIL: string;
   AUTH_PILOT_CANONICAL_ID: string;
   PILOT_INBOX_TOKEN: string;
   PILOT_INBOX_EXPIRES_AT: string;
 };
+type PilotEnvironment = AuthEnvironment & PilotConfiguration;
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
 const PILOT_MAILBOX_TTL_MS = 10 * 60 * 1000;
@@ -31,12 +32,12 @@ function constantTimeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
-function hasValidInboxConfiguration(environment: PilotEnvironment): boolean {
+function hasValidInboxConfiguration(environment: PilotConfiguration): boolean {
   return /^[A-Za-z0-9_-]{32,128}$/.test(environment.PILOT_INBOX_TOKEN) &&
     Number.isFinite(Date.parse(environment.PILOT_INBOX_EXPIRES_AT ?? ''));
 }
 
-function validPilotConfiguration(environment: PilotEnvironment): boolean {
+function validPilotConfiguration(environment: PilotConfiguration): boolean {
   if (
     environment.ENVIRONMENT !== 'pilot' ||
     !isPilotKeikoTokenExchangeEnabled(environment) ||
@@ -52,6 +53,16 @@ function validPilotConfiguration(environment: PilotEnvironment): boolean {
   } catch {
     return false;
   }
+}
+
+// The initial isolated ingress proof has no D1 binding. Keep its health path
+// independent of authentication services and share the normal health response.
+export function pilotHealthResponse(request: Request, environment: PilotConfiguration): Response {
+  if (!validPilotConfiguration(environment) || request.method !== 'GET' ||
+      new URL(request.url).pathname !== '/healthz') {
+    return new Response(null, { status: 404, headers: NO_STORE_HEADERS });
+  }
+  return healthResponse();
 }
 
 async function sendToPilotInbox(

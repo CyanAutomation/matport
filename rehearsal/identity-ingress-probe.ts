@@ -1,7 +1,7 @@
-import pilot from './pilot-worker';
+import pilot, { pilotHealthResponse, type PilotConfiguration } from './pilot-worker';
 import type { AuthEnvironment } from '../src/auth';
 
-type ProbeEnvironment = Omit<AuthEnvironment, 'DB'> & {
+type ProbeEnvironment = PilotConfiguration & {
   DB?: AuthEnvironment['DB'];
   IDENTITY_PROBE_ONLY: string;
 };
@@ -18,10 +18,23 @@ function isProbeRequest(request: Request): boolean {
     url.searchParams.size === 1 && /^[a-f0-9]{32}$/.test(probe);
 }
 
-function permitsRequest(environment: ProbeEnvironment, diagnostic: boolean): boolean {
-  if (environment.IDENTITY_PROBE_ONLY === 'true') return diagnostic;
-  if (environment.IDENTITY_PROBE_ONLY === 'false') return Boolean(environment.DB);
-  return false;
+function hasDatabase(environment: ProbeEnvironment): environment is ProbeEnvironment & { DB: AuthEnvironment['DB'] } {
+  return Boolean(environment.DB);
+}
+
+async function withProbeLog(request: Request, diagnostic: boolean, handler: () => Response | Promise<Response>) {
+  const probe = diagnostic ? new URL(request.url).searchParams.get('probe') : null;
+  if (diagnostic) {
+    console.log(JSON.stringify({
+      event: 'identity_probe_entry', probe, ray: probeRay(request),
+      access: request.headers.has('cf-access-jwt-assertion'),
+    }));
+  }
+  const response = await handler();
+  if (diagnostic) {
+    console.log(JSON.stringify({ event: 'identity_probe_result', probe, status: response.status, ray: probeRay(request) }));
+  }
+  return response;
 }
 
 // Use only on the isolated identity Worker, behind its exact Access application.
@@ -29,21 +42,12 @@ function permitsRequest(environment: ProbeEnvironment, diagnostic: boolean): boo
 export default {
   async fetch(request: Request, environment: ProbeEnvironment) {
     const diagnostic = isProbeRequest(request);
-    if (!permitsRequest(environment, diagnostic)) {
-      return new Response(null, { status: 404 });
+    if (environment.IDENTITY_PROBE_ONLY === 'true' && diagnostic) {
+      return withProbeLog(request, diagnostic, () => pilotHealthResponse(request, environment));
     }
-    const probe = diagnostic ? new URL(request.url).searchParams.get('probe') : null;
-    if (diagnostic) {
-      console.log(JSON.stringify({
-        event: 'identity_probe_entry', probe, ray: probeRay(request),
-        access: request.headers.has('cf-access-jwt-assertion'),
-      }));
+    if (environment.IDENTITY_PROBE_ONLY === 'false' && hasDatabase(environment)) {
+      return withProbeLog(request, diagnostic, () => pilot.fetch(request, environment));
     }
-    // The health-only path never queries D1. Activation requires the binding.
-    const response = await pilot.fetch(request, environment as AuthEnvironment);
-    if (diagnostic) {
-      console.log(JSON.stringify({ event: 'identity_probe_result', probe, status: response.status, ray: probeRay(request) }));
-    }
-    return response;
+    return new Response(null, { status: 404 });
   },
 };
