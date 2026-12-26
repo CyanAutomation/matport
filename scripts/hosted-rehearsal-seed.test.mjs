@@ -73,6 +73,13 @@ test('the hosted seed and replay preserve the exact mapping on three disposable 
       wrangler: path.join(root, 'node_modules/.bin/wrangler') });
     assert.equal(canary.ready, true);
     assert.deepEqual(Object.values(canary.counts), [1, 1, 1, 1]);
+    const preferenceRows = JSON.parse(run(['d1', 'execute', 'matport-seed-test-app', ...localArgs('app'),
+      '--command', 'SELECT user_id, preferences_json FROM user_preferences ORDER BY user_id', '--json']));
+    const preferences = new Map(preferenceRows[0].results.map((row) => [row.user_id, JSON.parse(row.preferences_json)]));
+    assert.deepEqual(preferences.get('synthetic-isolation-canary').gitHub.config, {
+      owner: 'synthetic-rehearsal', repo: 'legacy-history-fixture', branch: 'main',
+    });
+    assert.equal(preferences.get(canonicalId).gitHub, undefined, 'the pilot must not use legacy fixture storage');
   } finally {
     await rm(temp, { recursive: true, force: true });
   }

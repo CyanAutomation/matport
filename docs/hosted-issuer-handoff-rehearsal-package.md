@@ -1,26 +1,19 @@
 # Isolated hosted issuer and handoff rehearsal package
 
-**Status: the 26 December hosted window stopped at identity ingress.** See
-`hosted-issuer-handoff-results-20261226.md`. A fresh window requires approval.
-The issuer,
-JWKS, audience, and sign-in handoff contract is approved for local work. This
-package scopes a separate hosted rehearsal only. It does not authorize
-provisioning, production deployment, live alias changes, production variables,
-or real email.
+**Status: production remains default-off and NO-GO.** The latest hosted
+window passed ingress, migrations and mapping preflights but stopped at the
+unconfigured legacy history path with HTTP 503. The follow-up requires a
+fresh, explicitly approved isolated window.
 
-The current reviewed main refs for this rehearsal are MatPort
-`d4145706fe39e6c0463d27555842c6b598a91287` (#34), MatMetrics
-`cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` (#1037), and Keiko Dojo
-`1be8c9528ed48769765886f292d4f473191c1636` (#98). All three main
-workflows are green. The Keiko change since #99 updates only a CI dependency
-in the workflow. Hosted behavior, resource bindings, and the
-hosted D1 count-lag preflight still require the separately approved rehearsal.
-The local cross-repository browser route rehearsal uses synthetic identities
-and three disposable local D1s. See the latest preparation readback below
-for the tested revision and any local changes.
-It verified recovery and session revocation, linked preferences and the Keiko
-session, profile continuity, and route-only rollback. Physical-device passkeys,
-hosted ingress, deployment, real accounts, and real email were not exercised.
+The reviewed source pins are MatPort
+`04601493d30d42dd011867585ba0613e3fbfc7a0` (#35), MatMetrics
+`7cf5a59c401d7293696664037048e23c2e0449cc` (#1040), and Keiko Dojo
+`1be8c9528ed48769765886f292d4f473191c1636` (#98). The MatPort
+follow-up adds the synthetic canary seed and refreshes the MatMetrics pin.
+The isolated fixture is disabled by default and cannot run on production.
+The previous browser rehearsal established local identity and route-only
+rollback behavior. The hosted recovery, continuity, token isolation and
+rollback gate remains outstanding.
 
 ## Ingress diagnosis · 25 December 2026
 
@@ -47,7 +40,7 @@ that account. The MatMetrics app D1 owns its application mapping and preferences
 Keiko owns a synthetic session. All other synthetic users remain on the legacy
 auth path. No production account or production D1 is in scope.
 
-Use a dedicated, SSO-restricted Vercel project named
+The previous window used a dedicated, SSO-restricted Vercel project named
 `matport-gate-rehearsal-20261224` with the exact origin
 `https://matport-gate-rehearsal-20261224.vercel.app`. Do not attach a custom
 domain, existing alias, production environment variables, or production
@@ -55,12 +48,11 @@ bindings. The isolated project may use a production-target deployment only
 inside that project, with SSO access restriction and no public alias outside
 the exact isolated origin. Verify this project boundary before any deploy.
 
-The current production observation remains read-only: deployment
+The previous production observation was read-only: deployment
 `dpl_GRUDa8KBwzCxJr64hJFHagpFbSe7` is READY at MatMetrics main
 `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a`; `matmetrics-teal.vercel.app` still
 points to `dpl_7bzUCsNY1bapNqyw3nyUMXrxp5XZ` at commit
-`6d09783a943bcbafb522953c670f3610c2313bdc` (#1003). Neither production
-deployment nor alias is part of this rehearsal.
+`6d09783a943bcbafb522953c670f3610c2313bdc` (#1003). The live alias is outside the rehearsal scope. Recheck it before and after the window.
 
 ## Preparation readback · 25 December 2026
 
@@ -286,3 +278,60 @@ probe tests passed. The Node 26 cross-repository browser route rehearsal passed
 a D1 binding. The staged and full-branch Fallow audits found no introduced or
 worsened findings. These checks do not establish hosted ingress or the cause
 of the earlier 403.
+
+## Synthetic legacy history follow-up
+
+The previous hosted window stopped at the nonpilot history request with HTTP
+503. The next window requires fresh approval after the exact merged MatMetrics
+and MatPort revisions are verified. Production remains default-off and NO-GO.
+
+The hosted seed now assigns only the synthetic canary the reserved
+`synthetic-rehearsal/legacy-history-fixture` repository on `main`. The
+MatMetrics server reads a fixed Markdown session through the normal contents
+scanner using an in-memory, read-only transport. It never contacts GitHub for
+this owner. The pilot continues to use the separate Keiko fixture.
+
+### Proposed isolated window
+
+- Use a new SSO-protected Vercel project named
+  `matmetrics-legacy-fixture-20261226` and its exact immutable preview URL.
+  The server requires `VERCEL_ENV=preview`, that URL as `VERCEL_URL`, and
+  an unexpired rehearsal flag with at most 30 minutes remaining. Do not use
+  the production alias or production environment. Set the exact preview
+  origin as the trusted frontend and passkey RP host for both isolated
+  authentication Workers.
+- Recheck the exact four Worker names, three D1 names and Access applications
+  in the topology above before creating anything. Any existing matching
+  resource blocks reuse. Record new IDs privately. Use separate expiring
+  service tokens for the server, Keiko exchange and operator. Restrict each
+  Access policy to its exact token and hostname. No real GitHub token,
+  repository or email delivery is needed.
+- From the Mac mini verify DNS and TLS, then run the anonymous and authorized
+  identity ingress probes. Match the probe, Ray ID, Worker entry and result,
+  and Access allow event. Poll for delayed Access evidence at most every
+  10 seconds for two minutes while retaining the same configuration. Stop
+  if the evidence remains absent or ambiguous.
+- Enumerate every D1 page and read each exact name and ID. Verify all four
+  Worker bindings against the isolated IDs. Apply the shared app/auth
+  migrations once, the identity and Keiko migrations, and the rehearsal
+  guards. Replay the synthetic seed twice. Both mapping preflights must
+  return numeric `1/1/1/1`.
+- Before login, call the preview's
+  `/api/internal/legacy-history-rehearsal/ready` with the private,
+  expiring `MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN` on the authorization
+  header. Require HTTP 200 and `{"ready":true}`. The endpoint checks the
+  stored canary configuration and reads the known session through the
+  storage scanner. A missing or wrong token, expired window, wrong origin or
+  production deployment must remain closed. Never put the token in a URL
+  or browser code.
+- Exercise the canary sign-in and history, both routing outcomes, pilot
+  sign-in and single-use recovery. Verify replay rejection, prior-session
+  revocation, canonical ID, preferences and distinct Keiko continuity,
+  rejected enrolled legacy writes and no browser downstream token. Roll
+  back application routing only, keeping MatPort the sole identity writer.
+- Retain the configuration until the required Access, Worker, application
+  and data evidence is correlated. Close the gate, delete only the exact
+  resources created for this window, verify complete inventories and confirm
+  the production alias is unchanged. Stop on any unexpected response.
+  A separate physical-passkey pilot requires a fully passed hosted gate and
+  its own approval.
