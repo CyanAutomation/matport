@@ -1,6 +1,7 @@
 # Isolated hosted issuer and handoff rehearsal package
 
-**Status: seed regression passed locally; fresh hosted window pending.** The issuer,
+**Status: seed regression passed locally; the 26 December hosted window stopped
+at identity ingress.** See `hosted-issuer-handoff-results-20261226.md`. The issuer,
 JWKS, audience, and sign-in handoff contract is approved for local work. This
 package scopes a separate hosted rehearsal only. It does not authorize
 provisioning, production deployment, live alias changes, production variables,
