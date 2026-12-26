@@ -18,6 +18,7 @@
     "AUTH_KEIKO_TOKEN_EXCHANGE_ENABLED": "true",
     "AUTH_PILOT_EMAIL": "synthetic-pilot@example.test",
     "AUTH_PILOT_EXPIRES_AT": "SET_AT_DEPLOY",
+    "PILOT_INBOX_EXPIRES_AT": "SET_TO_LESS_THAN_TEN_MINUTES_FROM_ISSUE",
   },
   "observability": {
     "logs": { "enabled": false, "invocation_logs": false, "persist": false },

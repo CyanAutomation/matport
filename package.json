@@ -20,7 +20,8 @@
     "db:migrate:local": "wrangler d1 migrations apply matport-local --local",
     "seed:local": "node scripts/seed-local.mjs",
     "fallow:audit": "fallow audit --gate new-only",
-    "fallow:staged": "fallow audit --staged --gate new-only"
+    "fallow:staged": "fallow audit --staged --gate new-only",
+    "test:hosted-seed": "node --test scripts/hosted-rehearsal-seed.test.mjs"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",

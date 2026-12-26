@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: cc009346a15ff997e13a9fd29bfd17027cc403b9
+          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
           path: keiko-dojo
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -132,6 +132,38 @@ jobs:
         env:
           MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
 
+  hosted-seed-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/matmetrics
+          ref: cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a
+          path: matmetrics-source
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: CyanAutomation/keiko-dojo
+          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
+          path: keiko-dojo
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - run: npm install --global npm@11.19.1
+      - run: npm ci
+      - name: Run the hosted seed against disposable D1s
+        run: npm run test:hosted-seed
+        env:
+          MATMETRICS_CHECKOUT: ${{ github.workspace }}/matmetrics-source
+          KEIKO_DOJO_LOCAL_ROOT: ${{ github.workspace }}/keiko-dojo
+
   one-account-route-rehearsal:
     # Keep the browser rehearsal advisory until it has a stable CI history.
     continue-on-error: true
@@ -154,7 +186,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: cc009346a15ff997e13a9fd29bfd17027cc403b9
+          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
           path: keiko-dojo-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7

@@ -25,7 +25,8 @@ changed by this configuration.
   D1. The authenticated `/__pilot/mailbox` endpoint requires the secret
   `PILOT_INBOX_TOKEN`; reads expose only unexpired messages. Messages expire
   after ten minutes. No email provider is configured and the Worker logs are
-  disabled.
+  disabled. Set `PILOT_INBOX_EXPIRES_AT` to less than ten minutes after
+  credential issuance. Mailbox reads reject expired or overlong credentials.
 
 ## Capacity and cleanup
 

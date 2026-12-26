@@ -11,6 +11,7 @@ type PilotEnvironment = AuthEnvironment & {
   AUTH_PILOT_EMAIL: string;
   AUTH_PILOT_CANONICAL_ID: string;
   PILOT_INBOX_TOKEN: string;
+  PILOT_INBOX_EXPIRES_AT: string;
 };
 
 const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
@@ -73,6 +74,13 @@ type PilotServices = {
 
 const localPilots = new WeakMap<PilotEnvironment, PilotServices>();
 
+function isAuthorizedInbox(request: Request, environment: PilotEnvironment): boolean {
+  const bearer = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(request.headers.get('authorization') ?? '');
+  const remaining = Date.parse(environment.PILOT_INBOX_EXPIRES_AT ?? '') - Date.now();
+  return Boolean(bearer && Number.isFinite(remaining) && remaining > 0 &&
+    remaining <= PILOT_MAILBOX_TTL_MS && constantTimeEqual(bearer[1]!, environment.PILOT_INBOX_TOKEN));
+}
+
 function pilotServices(environment: PilotEnvironment): PilotServices {
   let services = localPilots.get(environment);
   if (!services) {
@@ -116,9 +124,7 @@ export function createPilotWorker() {
             headers: { ...NO_STORE_HEADERS, Allow: 'GET' },
           });
         }
-        const authorization = request.headers.get('authorization') ?? '';
-        const bearer = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(authorization);
-        if (!bearer || !constantTimeEqual(bearer[1]!, environment.PILOT_INBOX_TOKEN)) {
+        if (!isAuthorizedInbox(request, environment)) {
           return new Response(null, { status: 401, headers: NO_STORE_HEADERS });
         }
         const now = Date.now();
