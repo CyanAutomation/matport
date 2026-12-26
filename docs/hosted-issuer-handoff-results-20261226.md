@@ -15,8 +15,10 @@ resources were deleted and exact reads returned 404. Complete inventories had
 no matching rehearsal resources. The live MatMetrics alias remained on its
 previous deployment. No production credentials or real mail were used.
 
-The probe used Python's standard HTTP client. Before another approved window,
-inspect the transport and Access configuration locally and arrange to capture
-redacted response classification and correlated Access and Worker events.
+The probe used Python's standard HTTP client. A local curl-based probe now
+captures only response classification and Ray IDs, disables redirects and
+rejects header injection. Its offline tests pass. This does not establish
+the cause of the 403. Before another approved window, inspect the Access
+configuration and correlate the redacted probe with Access and Worker events.
 Do not repeat live requests within the stopped window. The full hosted gate
 and physical-passkey pilot plan remain outstanding.
