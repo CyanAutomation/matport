@@ -81,7 +81,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
+          ref: 1be8c9528ed48769765886f292d4f473191c1636
           path: keiko-dojo
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -151,7 +151,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
+          ref: 1be8c9528ed48769765886f292d4f473191c1636
           path: keiko-dojo
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -187,7 +187,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 5063a8abae99fa8392e5a0cb7e678e86b4fe870e
+          ref: 1be8c9528ed48769765886f292d4f473191c1636
           path: keiko-dojo-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
