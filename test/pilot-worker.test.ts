@@ -23,6 +23,7 @@ const pilotEnvironment = {
   AUTH_PILOT_CANONICAL_ID: 'pilot-user',
   AUTH_PILOT_EXPIRES_AT: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   PILOT_INBOX_TOKEN: inboxToken,
+  PILOT_INBOX_EXPIRES_AT: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
 } as AuthEnvironment & { AUTH_PILOT_EMAIL: string; PILOT_INBOX_TOKEN: string };
 
 function pilotRequest(
@@ -161,5 +162,37 @@ describe('isolated pilot Worker', () => {
     }), pilotEnvironment);
     expect(invalidToken.status).toBe(405);
     expect(validToken.status).toBe(405);
+  });
+
+  it('rejects expired or overlong inbox credentials', async () => {
+    for (const expiry of [new Date(Date.now() - 1).toISOString(),
+      new Date(Date.now() + 11 * 60 * 1000).toISOString()]) {
+      const expiredEnvironment = { ...pilotEnvironment, PILOT_INBOX_EXPIRES_AT: expiry };
+      const response = await worker.fetch(pilotRequest('/__pilot/mailbox', {
+        authorization: `Bearer ${inboxToken}`,
+      }), expiredEnvironment);
+      expect(response.status).toBe(401);
+    }
+  });
+
+  it('rejects an invalid inbox expiry configuration on every route', async () => {
+    for (const expiry of ['', 'SET_TO_LESS_THAN_TEN_MINUTES_FROM_ISSUE', 'invalid']) {
+      const environment = { ...pilotEnvironment, PILOT_INBOX_EXPIRES_AT: expiry };
+      expect((await worker.fetch(pilotRequest('/healthz'), environment)).status).toBe(404);
+      expect((await worker.fetch(pilotRequest('/__pilot/mailbox', {
+        authorization: `Bearer ${inboxToken}`,
+      }), environment)).status).toBe(404);
+    }
+    const missing = { ...pilotEnvironment };
+    Reflect.deleteProperty(missing, 'PILOT_INBOX_EXPIRES_AT');
+    expect((await worker.fetch(pilotRequest('/healthz'), missing)).status).toBe(404);
+  });
+
+  it('keeps ordinary routes available after the inbox credential expires', async () => {
+    const environment = { ...pilotEnvironment, PILOT_INBOX_EXPIRES_AT: new Date(Date.now() - 1).toISOString() };
+    expect((await worker.fetch(pilotRequest('/healthz'), environment)).status).toBe(200);
+    expect((await worker.fetch(pilotRequest('/__pilot/mailbox', {
+      authorization: `Bearer ${inboxToken}`,
+    }), environment)).status).toBe(401);
   });
 });
