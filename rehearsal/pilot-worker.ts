@@ -31,6 +31,11 @@ function constantTimeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
+function hasValidInboxConfiguration(environment: PilotEnvironment): boolean {
+  return /^[A-Za-z0-9_-]{32,128}$/.test(environment.PILOT_INBOX_TOKEN) &&
+    Number.isFinite(Date.parse(environment.PILOT_INBOX_EXPIRES_AT ?? ''));
+}
+
 function validPilotConfiguration(environment: PilotEnvironment): boolean {
   if (
     environment.ENVIRONMENT !== 'pilot' ||
@@ -39,7 +44,7 @@ function validPilotConfiguration(environment: PilotEnvironment): boolean {
     environment.AUTH_PASSKEY_ENROLMENT_ENABLED !== 'false' ||
     environment.AUTH_PILOT_EMAIL !== 'synthetic-pilot@example.test' ||
     !/^[A-Za-z0-9_-]{1,255}$/.test(environment.AUTH_PILOT_CANONICAL_ID ?? '') ||
-    !/^[A-Za-z0-9_-]{32,128}$/.test(environment.PILOT_INBOX_TOKEN)
+    !hasValidInboxConfiguration(environment)
   ) return false;
   try {
     getAuthOriginConfiguration(environment);

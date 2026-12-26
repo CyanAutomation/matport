@@ -27,6 +27,8 @@ changed by this configuration.
   after ten minutes. No email provider is configured and the Worker logs are
   disabled. Set `PILOT_INBOX_EXPIRES_AT` to less than ten minutes after
   credential issuance. Mailbox reads reject expired or overlong credentials.
+  A missing or invalid timestamp rejects all Worker requests as misconfigured.
+  Once a valid timestamp expires, only mailbox access is disabled.
 
 ## Capacity and cleanup
 
