@@ -33,7 +33,7 @@ export function buildHostedRehearsalSeed({ canonicalId, pilotPasswordHash, canar
     // The pilot has no legacy user row, so its mapping is seeded explicitly.
     `INSERT INTO app_users (id,created_at,updated_at) VALUES (${id},${now},${now}) ON CONFLICT(id) DO NOTHING;`,
     `INSERT INTO auth_identities (id,app_user_id,provider,provider_subject,created_at) VALUES (${quote(`better-auth:${canonicalId}`)},${id},'better-auth',${id},${now}) ON CONFLICT(provider,provider_subject) DO NOTHING;`,
-    ...[[id, { theme: 'light', rehearsalLabel: 'account-a-original' }], [canary, { theme: 'dark', privateCanary: 'account-b-secret' }]]
+    ...[[id, { theme: 'light', rehearsalLabel: 'account-a-original' }], [canary, { theme: 'dark', privateCanary: 'account-b-secret', gitHub: { config: { owner: 'synthetic-rehearsal', repo: 'legacy-history-fixture', branch: 'main' } } }]]
       .map(([userId, preferences]) => `INSERT INTO user_preferences (user_id,preferences_json,revision,updated_at) VALUES (${userId},${quote(JSON.stringify(preferences))},1,${now}) ON CONFLICT(user_id) DO NOTHING;`),
     `INSERT INTO plugin_enabled_overrides (user_id,plugin_id,enabled,updated_at) VALUES (${id},'synthetic-plugin',1,${now}) ON CONFLICT(user_id,plugin_id) DO NOTHING;`,
   ];

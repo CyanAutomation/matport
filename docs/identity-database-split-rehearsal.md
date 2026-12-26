@@ -22,13 +22,13 @@ The current exact route rehearsal passed on these local implementation refs:
 | Repository | Exact tested ref | Relationship to reviewed main |
 | --- | --- | --- |
 | MatPort | `d4145706fe39e6c0463d27555842c6b598a91287` | Current main (#34 merged) |
-| MatMetrics | `cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a` | Current main (#1037 merged) |
+| MatMetrics | `7cf5a59c401d7293696664037048e23c2e0449cc` | Current main (#1040 merged, including #1038 and #1039) |
 | Keiko Dojo | `1be8c9528ed48769765886f292d4f473191c1636` | Current main (#98 merged) |
 
 These are the exact current main refs for the refreshed local route rehearsal.
-MatPort #33, MatMetrics #1037, and Keiko #99 are merged. Keiko's code retains
+MatPort #35, MatMetrics #1038, and Keiko #98 are merged. Keiko's code retains
 the alternate-issuer rejection and adds the approved pilot issuer pair.
-MatMetrics adds the approved handoff and exact verifier pairs. The browser
+MatMetrics adds the approved handoff, exact verifier pairs and isolated legacy history fixture. The browser
 fixture uses the ordinary same-origin sign-in route and server-side handoff;
 it does not explicitly select the candidate Worker.
 
@@ -47,7 +47,7 @@ git clone https://github.com/CyanAutomation/matport.git
 git clone https://github.com/CyanAutomation/matmetrics.git
 git clone https://github.com/CyanAutomation/keiko-dojo.git
 git -C matport checkout --detach d4145706fe39e6c0463d27555842c6b598a91287
-git -C matmetrics checkout --detach cb357f8de5d2460ebcf0bba8f9cfe146ef475b5a
+git -C matmetrics checkout --detach 7cf5a59c401d7293696664037048e23c2e0449cc
 git -C keiko-dojo checkout --detach 1be8c9528ed48769765886f292d4f473191c1636
 cd matport
 npm ci
