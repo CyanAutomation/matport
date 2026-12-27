@@ -335,3 +335,13 @@ this owner. The pilot continues to use the separate Keiko fixture.
   the production alias is unchanged. Stop on any unexpected response.
   A separate physical-passkey pilot requires a fully passed hosted gate and
   its own approval.
+
+### Protected injection procedure
+
+The 27 December window stopped before migrations after a Vercel bypass value
+appeared in a tool result. The bypass was revoked and the isolated resources
+were deleted. The historical 503 remains unattributed. Use the locally tested
+[protected injection procedure](protected-rehearsal-injection.md) for any
+future, freshly approved window. It keeps the Vercel response inside the
+operator process and returns fixed status values only. No hosted validation
+of the new helper has run.
