@@ -21,7 +21,8 @@
     "seed:local": "node scripts/seed-local.mjs",
     "fallow:audit": "fallow audit --gate new-only",
     "fallow:staged": "fallow audit --staged --gate new-only",
-    "test:hosted-seed": "node --test scripts/hosted-rehearsal-seed.test.mjs"
+    "test:hosted-seed": "node --test scripts/hosted-rehearsal-seed.test.mjs",
+    "test:protected-rehearsal-bypass": "node --test scripts/protected-rehearsal-bypass.test.mjs"
   },
   "dependencies": {
     "@better-auth/passkey": "1.7.30",
