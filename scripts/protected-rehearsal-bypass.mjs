@@ -74,7 +74,7 @@ async function verifyProject(fetchImpl, token, scope, generating) {
       project.accountId !== scope.teamId) fail('scope_mismatch');
   if (!generating) return;
   verifyProjectProtection(project);
-  await verifyNoDomains(fetchImpl, token, scope, route);
+  await verifyProjectDomains(fetchImpl, token, scope, route);
 }
 
 function verifyProjectProtection(project) {
@@ -83,13 +83,30 @@ function verifyProjectProtection(project) {
       project.link || project.gitRepository) fail('scope_mismatch');
 }
 
-async function verifyNoDomains(fetchImpl, token, scope, route) {
-  // Any configured domain blocks generation, including redirects. Follow pagination.
+function isProjectLocalDomain(domain, scope) {
+  return domain?.name === scope.projectName + '.vercel.app' &&
+    domain.projectId === scope.projectId && domain.verified === true &&
+    ['redirect', 'redirectStatusCode', 'gitBranch', 'customEnvironmentId']
+      .every((key) => domain[key] == null) &&
+    (domain.verification == null ||
+      (Array.isArray(domain.verification) && domain.verification.length === 0));
+}
+
+function verifyDomainPage(domains, foundGenerated, scope) {
+  if (domains.length > (foundGenerated ? 0 : 1) ||
+      domains.some((domain) => !isProjectLocalDomain(domain, scope))) fail('scope_mismatch');
+  return foundGenerated || domains.length === 1;
+}
+
+async function verifyProjectDomains(fetchImpl, token, scope, route) {
+  // Only the verified, non-redirecting project-local Vercel domain is allowed.
+  let foundGenerated = false;
   let until;
   for (let page = 0; page < 100; page++) {
     const query = '?limit=100' + (until == null ? '' : '&until=' + encodeURIComponent(until));
     const result = await api(fetchImpl, token, scope, route + '/domains' + query);
-    if (!Array.isArray(result.domains) || !result.pagination || result.domains.length) fail('scope_mismatch');
+    if (!Array.isArray(result.domains) || !result.pagination) fail('scope_mismatch');
+    foundGenerated = verifyDomainPage(result.domains, foundGenerated, scope);
     const next = result.pagination.next;
     if (next == null) return;
     if (next === until) fail('api_unavailable');

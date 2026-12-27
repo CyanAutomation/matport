@@ -25,8 +25,13 @@ printing a list of keys or a generic object shape can disclose a credential.
 ## Generate and inject
 
 The helper verifies the exact project and team, SSO protection, lack of a Git
-link and absence of configured domains. It generates a random secret locally
-and writes the scope, unique note and secret to a new owner-only file before
+link and all pages of project domains. It permits only the exact
+`<project-name>.vercel.app` domain when verified and owned by that project.
+Custom domains, redirects, branch or environment assignments, verification
+challenges and duplicate domains are rejected. An empty domain list is also
+accepted. The generated domain does not authorize a production request.
+It generates a random secret locally and writes the scope, unique note and
+secret to a new owner-only file before
 calling Vercel. It checks the response inside the process and emits only a
 fixed status. It requires the new bypass to remain outside deployment
 environment variables. An unexpected environment assignment triggers immediate

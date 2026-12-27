@@ -14,6 +14,12 @@ const fakeSecret = 'FakeSecretForOfflineTests1234567';
 const token = 'fake-offline-api-token';
 
 function domainResponse(url, options) {
+  if (options.domainPageEntries) {
+    const page = Number(new URL(url).searchParams.get('until') ?? 0);
+    return Response.json({ domains: options.domainPageEntries[page], pagination: {
+      next: page + 1 < options.domainPageEntries.length ? page + 1 : null,
+    } });
+  }
   if (options.domainPages) {
     const page = Number(new URL(url).searchParams.get('until') ?? 0);
     return Response.json({ domains: [], pagination: {
@@ -69,6 +75,44 @@ test('stores the new bypass privately and revokes only that bypass without retur
   assert.deepEqual(await runBypassOperation({ ...f.args, operation: 'revoke' }), { status: 'revoked' });
   await assert.rejects(stat(f.file), { code: 'ENOENT' });
   assert.ok(f.bypasses.ExistingUnrelatedFakeSecret12345);
+});
+
+test('accepts only the verified project-local generated domain across all pages', async (t) => {
+  const generated = {
+    name: scope.projectName + '.vercel.app', projectId: scope.projectId, verified: true,
+  };
+  const f = await fixture(t, { domainPageEntries: [[], [generated]] });
+  assert.deepEqual(await runBypassOperation({ ...f.args, operation: 'generate' }), { status: 'stored' });
+  assert.equal(f.calls.filter((call) => call.url.includes('/domains?')).length, 2);
+});
+
+test('rejects unexpected domain metadata and additional domains before mutation', async (t) => {
+  const generated = {
+    name: scope.projectName + '.vercel.app', projectId: scope.projectId, verified: true,
+  };
+  const invalid = [
+    { ...generated, name: 'other.vercel.app' },
+    { ...generated, name: scope.projectName + '-other.vercel.app' },
+    { ...generated, name: 'example.com' },
+    { ...generated, projectId: 'prj_other' },
+    { ...generated, projectId: undefined },
+    { ...generated, verified: false },
+    { ...generated, redirect: 'example.com' },
+    { ...generated, redirectStatusCode: 301 },
+    { ...generated, gitBranch: 'main' },
+    { ...generated, customEnvironmentId: 'env_other' },
+    { ...generated, verification: [{ type: 'TXT' }] },
+  ];
+  for (const domain of invalid) {
+    const f = await fixture(t, { domainPageEntries: [[domain]] });
+    await assert.rejects(runBypassOperation({ ...f.args, operation: 'generate' }), /scope_mismatch/);
+    assert.ok(f.calls.every((call) => call.method === 'GET'));
+  }
+  for (const extra of [generated, { ...generated, name: 'example.com' }]) {
+    const f = await fixture(t, { domainPageEntries: [[generated], [extra]] });
+    await assert.rejects(runBypassOperation({ ...f.args, operation: 'generate' }), /scope_mismatch/);
+    assert.ok(f.calls.every((call) => call.method === 'GET'));
+  }
 });
 
 test('fails closed before mutation for scope, protection, domain, or approval mismatch', async (t) => {
