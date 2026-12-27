@@ -9,6 +9,12 @@ const validSecret = (value) => typeof value === 'string' && /^[A-Za-z0-9]{32}$/.
 const validNote = (value) => typeof value === 'string' &&
   /^matport-rehearsal-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 
+function assertCleanEnvironment() {
+  // A runtime check cannot undo preload hooks that have already executed.
+  if (['NODE_DEBUG', 'NODE_OPTIONS', 'DEBUG', 'SSLKEYLOGFILE', 'NODE_TLS_REJECT_UNAUTHORIZED']
+    .some((key) => process.env[key])) fail('invalid_scope');
+}
+
 function validateScope(scope) {
   if (!scope || !/^prj_[A-Za-z0-9]+$/.test(scope.projectId) ||
       !/^team_[A-Za-z0-9]+$/.test(scope.teamId) ||
@@ -86,10 +92,10 @@ async function verifyNoDomains(fetchImpl, token, scope, route) {
     if (!Array.isArray(result.domains) || !result.pagination || result.domains.length) fail('scope_mismatch');
     const next = result.pagination.next;
     if (next == null) return;
-    if (next === until) fail('scope_mismatch');
+    if (next === until) fail('api_unavailable');
     until = next;
   }
-  fail('scope_mismatch');
+  fail('api_unavailable');
 }
 
 function bypassMap(response) {
@@ -164,6 +170,7 @@ export async function runBypassOperation({
   makeSecret = () => randomBytes(16).toString('hex'),
 }) {
   try {
+    assertCleanEnvironment();
     validateScope(scope);
     if (!confirmIsolated || !['generate', 'revoke'].includes(operation) ||
         typeof token !== 'string' || !token) fail('invalid_scope');
@@ -216,9 +223,11 @@ function previewHeaders(input) {
 
 function previewInput(url, init) {
   const method = (init.method ?? 'GET').toUpperCase();
+  const body = init.body;
+  if (body != null && (method === 'GET' || method === 'HEAD')) fail('invalid_scope');
   const target = previewTarget(url, method);
   const headers = previewHeaders(init.headers);
-  return { target, method, headers };
+  return { target, method, headers, body };
 }
 
 function verifyDeployment(deployment, scope, deploymentId) {
@@ -248,15 +257,16 @@ export async function protectedPreviewRequest({
   scope, file, token, confirmIsolated, deploymentId, url, init = {}, fetchImpl = fetch,
 }) {
   try {
+    assertCleanEnvironment();
     validateScope(scope);
     if (!confirmIsolated || typeof token !== 'string' || !token ||
         !/^dpl_[A-Za-z0-9]+$/.test(deploymentId)) fail('invalid_scope');
     await privateParent(file);
     const record = await scopedRecord(file, scope);
-    const { target, method, headers } = previewInput(url, init);
+    const { target, method, headers, body } = previewInput(url, init);
     await verifyPreview(fetchImpl, token, scope, deploymentId, target);
     headers.set('x-vercel-protection-bypass', record.secret);
-    return await fetchImpl(target, { method, headers, body: init.body,
+    return await fetchImpl(target, { method, headers, body,
       redirect: 'error', signal: AbortSignal.timeout(20_000) });
   } catch {
     // Fetch errors can contain headers or URLs. Never propagate them.
@@ -287,9 +297,6 @@ function parseArguments(args) {
 
 if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url) {
   try {
-    // Debugging, TLS key logging and preload hooks can expose request headers.
-    if (['NODE_DEBUG', 'NODE_OPTIONS', 'DEBUG', 'SSLKEYLOGFILE', 'NODE_TLS_REJECT_UNAUTHORIZED']
-      .some((key) => process.env[key])) fail('invalid_scope');
     const result = await runBypassOperation({ ...parseArguments(process.argv.slice(2)),
       token: process.env.VERCEL_TOKEN });
     process.stdout.write(JSON.stringify(result) + '\n');

@@ -14,9 +14,11 @@ approved scope. The helper below is for a separately approved bypass.
 
 Use a trusted local process with an approved Vercel API credential injected as
 `VERCEL_TOKEN` by the secret provider. Disable shell tracing, HTTP debugging,
-preload hooks and TLS key logging. Never place credentials in command arguments,
-shell history, tool results, Pages, screenshots or logs. The helper rejects
-common Node debug settings. Do not use the Vercel connector's bypass mutation
+preload hooks and TLS key logging before launching Node. Never place credentials
+in command arguments, shell history, tool results, Pages, screenshots or logs.
+The helper rejects common debug settings in both exported operations. This check
+cannot undo hooks that have already run, so launch only in a trusted, clean
+process. Do not use the Vercel connector's bypass mutation
 in this workflow. Its response may contain secret-valued object keys, so even
 printing a list of keys or a generic object shape can disclose a credential.
 

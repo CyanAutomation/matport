@@ -13,6 +13,16 @@ const scope = {
 const fakeSecret = 'FakeSecretForOfflineTests1234567';
 const token = 'fake-offline-api-token';
 
+function domainResponse(url, options) {
+  if (options.domainPages) {
+    const page = Number(new URL(url).searchParams.get('until') ?? 0);
+    return Response.json({ domains: [], pagination: {
+      next: page + 1 < options.domainPages ? page + 1 : null,
+    } });
+  }
+  return Response.json({ domains: options.domains ?? [], pagination: { next: null } });
+}
+
 async function fixture(t, options = {}) {
   const dir = await realpath(await mkdtemp(path.join(os.tmpdir(), 'matport-bypass-test-')));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -23,7 +33,7 @@ async function fixture(t, options = {}) {
     const body = init.body ? JSON.parse(init.body) : undefined;
     calls.push({ url: String(url), method: init.method, body });
     if (init.method === 'GET' && String(url).includes('/domains?')) {
-      return Response.json({ domains: options.domains ?? [], pagination: { next: null } });
+      return domainResponse(url, options);
     }
     if (init.method === 'GET') {
       return Response.json({
@@ -96,6 +106,44 @@ test('rejects unexpected response shapes without exposing keys or retrying gener
   assert.equal(f.calls.filter((c) => c.method === 'PATCH').length, 1);
 });
 
+test('fails closed with an API error when domain pagination exceeds the limit', async (t) => {
+  const complete = await fixture(t, { domainPages: 100 });
+  assert.deepEqual(await runBypassOperation({ ...complete.args, operation: 'generate' }), { status: 'stored' });
+  const incomplete = await fixture(t, { domainPages: 101 });
+  await assert.rejects(runBypassOperation({ ...incomplete.args, operation: 'generate' }), /api_unavailable/);
+  assert.ok(incomplete.calls.every((call) => call.method === 'GET'));
+});
+
+test('rejects unsafe process settings through both exported operations', async (t) => {
+  const f = await fixture(t);
+  await runBypassOperation({ ...f.args, operation: 'generate' });
+  f.calls.length = 0;
+  const host = scope.projectName + '-abc123.vercel.app';
+  const fetchImpl = async (url, init) => {
+    if (String(url).includes('/v13/deployments/')) {
+      return Response.json({ id: 'dpl_fixture123', projectId: scope.projectId,
+        url: host, target: null, readyState: 'READY', alias: [] });
+    }
+    if (String(url).startsWith('https://' + host)) return Response.json({ ready: true });
+    return f.args.fetchImpl(url, init);
+  };
+  const keys = ['NODE_DEBUG', 'NODE_OPTIONS', 'DEBUG', 'SSLKEYLOGFILE', 'NODE_TLS_REJECT_UNAUTHORIZED'];
+  for (const key of keys) {
+    const previous = process.env[key];
+    try {
+      process.env[key] = 'unsafe-fixture';
+      await assert.rejects(runBypassOperation({ ...f.args, operation: 'revoke' }), /invalid_scope/);
+      await assert.rejects(protectedPreviewRequest({ ...f.args, fetchImpl, deploymentId: 'dpl_fixture123',
+        url: 'https://' + host + '/' }), /preview_unavailable/);
+    } finally {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    }
+  }
+  assert.equal(f.calls.length, 0);
+  assert.equal((await stat(f.file)).mode & 0o777, 0o600);
+});
+
 test('refuses existing files and symlinks before creating a bypass', async (t) => {
   const f = await fixture(t);
   const target = path.join(f.dir, 'target');
@@ -129,6 +177,7 @@ test('injects the bypass only for the verified ready Preview and refuses redirec
       requests++;
       assert.equal(new Headers(init.headers).get('x-vercel-protection-bypass') === fakeSecret, true);
       assert.equal(init.redirect, 'error');
+      if (init.method === 'POST') assert.equal(init.body, '{"synthetic":true}');
       return Response.json({ ready: true });
     }
     return f.args.fetchImpl(url, init);
@@ -136,6 +185,8 @@ test('injects the bypass only for the verified ready Preview and refuses redirec
   const args = { ...f.args, fetchImpl, deploymentId: 'dpl_fixture123',
     url: 'https://' + host + '/api/internal/legacy-history-rehearsal/ready' };
   assert.equal((await protectedPreviewRequest(args)).status, 200);
+  await assert.rejects(protectedPreviewRequest({ ...args, init: { method: 'GET', body: 'unexpected' } }));
+  await assert.rejects(protectedPreviewRequest({ ...args, init: { method: 'HEAD', body: 'unexpected' } }));
   await assert.rejects(protectedPreviewRequest({ ...args, url: 'https://example.com/' }));
   await assert.rejects(protectedPreviewRequest({ ...args, url: args.url + '?x-vercel-protection-bypass=x' }));
   await assert.rejects(protectedPreviewRequest({ ...args, init: { headers: { 'x-vercel-protection-bypass': 'x' } } }));
@@ -146,4 +197,7 @@ test('injects the bypass only for the verified ready Preview and refuses redirec
         target: 'production', readyState: 'READY', alias: [] })
       : fetchImpl(url, init) }));
   assert.equal(requests, 1);
+  assert.equal((await protectedPreviewRequest({ ...args, url: 'https://' + host + '/api/auth/sign-in/email',
+    init: { method: 'post', body: '{"synthetic":true}' } })).status, 200);
+  assert.equal(requests, 2);
 });
