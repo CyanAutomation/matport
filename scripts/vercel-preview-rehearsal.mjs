@@ -42,6 +42,10 @@ function isValidId(value, pattern) {
   return typeof value === 'string' && pattern.test(value);
 }
 
+function escapeRegexLiteral(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 function parsePreviewTarget(value, projectName) {
   let target;
   try {
@@ -50,7 +54,7 @@ function parsePreviewTarget(value, projectName) {
     fail('invalid_scope');
   }
   // Vercel deployment URLs use <project>-<unique-hash>-<scope-slug>.vercel.app.
-  const hostPattern = new RegExp(`^${projectName}(?:-[a-z0-9]+)+\\.vercel\\.app$`);
+  const hostPattern = new RegExp(`^${escapeRegexLiteral(projectName)}(?:-[a-z0-9]+)+\\.vercel\\.app$`);
   if (target.protocol !== 'https:' || target.port || target.username || target.password ||
       target.pathname !== '/' || target.search || target.hash || !hostPattern.test(target.hostname)) {
     fail('invalid_scope');
@@ -67,7 +71,7 @@ function validateScope(scope, phase) {
     [scope.markerDeploymentId, /^dpl_[A-Za-z0-9]+$/],
   ];
   if (!ids.every(([value, pattern]) => isValidId(value, pattern)) ||
-      !isValidId(scope.projectName, /^matmetrics-legacy-fixture-\d{4}-\d{4}$/)) fail('invalid_scope');
+      !isValidId(scope.projectName, /^matport-gate-rehearsal-\d{8}-\d{4}$/)) fail('invalid_scope');
   const deploymentIds = [scope.bootstrapDeploymentId, scope.markerDeploymentId];
   if (phase === 'history') {
     if (!isValidId(scope.appDeploymentId, /^dpl_[A-Za-z0-9]+$/)) fail('invalid_scope');
@@ -228,7 +232,7 @@ function verifyPreviewTarget(deployment, scope, expectedUrl) {
     fail('deployment_scope_mismatch');
   }
   const host = deploymentHost(deployment.url);
-  const pattern = new RegExp(`^${scope.projectName}(?:-[a-z0-9]+)+\\.vercel\\.app$`);
+  const pattern = new RegExp(`^${escapeRegexLiteral(scope.projectName)}(?:-[a-z0-9]+)+\\.vercel\\.app$`);
   if (deployment.target !== null || deployment.alias.length !== 0 || host !== expectedHost || !pattern.test(host)) {
     fail('deployment_scope_mismatch');
   }
@@ -241,7 +245,7 @@ function isProjectProductionAlias(alias, projectName) {
 
 function verifyBootstrapTarget(deployment, scope) {
   const host = deploymentHost(deployment.url);
-  const pattern = new RegExp(`^${scope.projectName}(?:-[a-z0-9]+)?\\.vercel\\.app$`);
+  const pattern = new RegExp(`^${escapeRegexLiteral(scope.projectName)}(?:-[a-z0-9]+)?\\.vercel\\.app$`);
   const aliasesAreProjectLocal = deployment.alias.every((alias) => isProjectProductionAlias(alias, scope.projectName));
   if (deployment.target !== 'production' || !pattern.test(host) || !aliasesAreProjectLocal) {
     fail('deployment_scope_mismatch');
@@ -260,6 +264,8 @@ async function verifyDeployment(getJson, scope, deploymentId, expectedTarget, ex
 
 function hasRequiredProtection(project) {
   const protection = project.ssoProtection;
+  // The documented Vercel project response omits `enabled` for an active
+  // ssoProtection object; setting it to null disables protection.
   const fullProtection = protection?.deploymentType === 'all' &&
     (protection.enabled === undefined || protection.enabled === true);
   const standardProtection = protection?.deploymentType === 'all_except_custom_domains' && protection.enabled === true;
@@ -474,8 +480,21 @@ async function getAnonymousDenial({ fetchImpl, origin, phase }) {
   const pathname = phase === 'marker' ? MARKER_PATH : HISTORY_PATH;
   const anonymous = await previewFetch(fetchImpl, origin, pathname,
     { method: 'GET', headers: { accept: phase === 'marker' ? 'text/plain' : 'application/json' } }, false);
-  if (![302, 401, 403].includes(anonymous.status)) fail('anonymous_not_denied');
+  if (![401, 403].includes(anonymous.status) && !isVercelLoginRedirect(anonymous, origin)) {
+    fail('anonymous_not_denied');
+  }
   return { anonymousStatus: anonymous.status };
+}
+
+function isVercelLoginRedirect(response, origin) {
+  if (response.status !== 302) return false;
+  try {
+    const target = new URL(response.headers.get('location'));
+    return target.origin === 'https://vercel.com' && target.pathname === '/sso-api' &&
+      !target.username && !target.password && target.hash === '' && origin.startsWith('https://');
+  } catch {
+    return false;
+  }
 }
 
 async function authenticatedMarker({ fetchImpl, origin, oidcToken }) {

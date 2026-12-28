@@ -6,13 +6,13 @@ import { createGitHubOidcTokenSupplier, runPreviewRehearsal } from './vercel-pre
 const now = 1_800_000_000;
 const scope = {
   projectId: 'prj_isolated123',
-  projectName: 'matmetrics-legacy-fixture-1228-1205',
+  projectName: 'matport-gate-rehearsal-20261228-2132',
   teamId: 'team_isolated123',
   bootstrapDeploymentId: 'dpl_productionmarker123',
   markerDeploymentId: 'dpl_harmlessmarker123',
-  markerUrl: 'https://matmetrics-legacy-fixture-1228-1205-marker123-cyanautomation.vercel.app',
+  markerUrl: 'https://matport-gate-rehearsal-20261228-2132-marker123-cyanautomation.vercel.app',
   appDeploymentId: 'dpl_isolatedapp123',
-  appUrl: 'https://matmetrics-legacy-fixture-1228-1205-app123-cyanautomation.vercel.app',
+  appUrl: 'https://matport-gate-rehearsal-20261228-2132-app123-cyanautomation.vercel.app',
 };
 const expectedUserId = '12345678-1234-4234-8234-123456789abc';
 const markerText = 'matport-preview-marker-v1\n';
@@ -54,6 +54,8 @@ function fixture({
   phase = 'marker',
   token = jwt(identityClaims()),
   anonymousStatus = 302,
+  anonymousLocation = 'https://vercel.com/sso-api?url=https%3A%2F%2Fprotected.example.test',
+  protection = { deploymentType: 'all' },
   marker = markerText,
   bootstrap = {},
   markerDeployment = {},
@@ -78,7 +80,7 @@ function fixture({
         'the short-lived GitHub OIDC token must not be sent to the Vercel API');
       if (url.pathname === `/v9/projects/${scope.projectId}`) {
         return response({ id: scope.projectId, name: scope.projectName, accountId: scope.teamId,
-          ssoProtection: { deploymentType: 'all', enabled: true }, link: null, gitRepository: null });
+          ssoProtection: protection, link: null, gitRepository: null });
       }
       if (url.pathname === `/v9/projects/${scope.projectId}/domains`) {
         return response({ domains: [], pagination: { next: null } });
@@ -107,7 +109,7 @@ function fixture({
     if (url.origin === markerOrigin && url.pathname === '/matport-preview-marker.txt') {
       if (!headers.has('x-vercel-trusted-oidc-idp-token')) {
         assert.equal(init.redirect, 'manual', 'anonymous check must not follow redirects');
-        return new Response('', { status: anonymousStatus, headers: { location: 'https://vercel.com/login' } });
+        return new Response('', { status: anonymousStatus, headers: { location: anonymousLocation } });
       }
       assert.equal(init.redirect, 'error', 'authenticated requests must reject redirects');
       markerAuthenticatedCalls++;
@@ -118,7 +120,7 @@ function fixture({
     assert.equal(phase, 'history', 'only the history phase may call application auth routes');
     if (url.pathname === '/api/sessions/list' && !headers.has('x-vercel-trusted-oidc-idp-token')) {
       assert.equal(init.redirect, 'manual', 'anonymous app request must not follow redirects');
-      return new Response('', { status: anonymousStatus, headers: { location: 'https://vercel.com/login' } });
+      return new Response('', { status: anonymousStatus, headers: { location: anonymousLocation } });
     }
     assert.equal(init.redirect, 'error', 'authenticated requests must reject redirects');
     if (url.pathname === '/api/auth/__handoff') {
@@ -247,6 +249,18 @@ test('rejects missing, malformed, and anonymous-allowed credentials without reac
   await assert.rejects(runPreviewRehearsal(allowed.args), (error) => error.code === 'anonymous_not_denied');
   assert.equal(allowed.supplierCalls.length, 0);
   assert.equal(allowed.markerAuthenticatedCalls, 0);
+  for (const anonymousLocation of [
+    'https://public.example.test/landing',
+    'https://vercel.com/login',
+    'https://vercel.com.evil.example/sso-api',
+  ]) {
+    const redirect = fixture({ anonymousStatus: 302, anonymousLocation });
+    await assert.rejects(runPreviewRehearsal(redirect.args), (error) => error.code === 'anonymous_not_denied');
+    assert.equal(redirect.supplierCalls.length, 0);
+  }
+  const disabledProtection = fixture({ protection: { deploymentType: 'all', enabled: false } });
+  await assert.rejects(runPreviewRehearsal(disabledProtection.args), (error) => error.code === 'deployment_scope_mismatch');
+  assert.equal(disabledProtection.supplierCalls.length, 0);
   const noProjectToken = fixture();
   noProjectToken.args.vercelProjectToken = '';
   await assert.rejects(runPreviewRehearsal(noProjectToken.args), (error) => error.code === 'vercel_project_token_missing');
@@ -324,6 +338,7 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.equal((workflow.match(/id-token: write/g) ?? []).length, 1, 'only the protected job may request runner OIDC');
   assert.match(workflow, /marker_deployment_id:/);
   assert.match(workflow, /app_deployment_id:/);
+  assert.match(workflow, /if: inputs\.phase == 'history' && \(inputs\.app_deployment_id == '' \|\| inputs\.app_url == ''\)/);
   assert.match(workflow, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
   assert.match(workflow, /scripts\/vercel-preview-rehearsal\.test\.mjs/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);

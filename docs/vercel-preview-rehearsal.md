@@ -125,7 +125,7 @@ is a static inert response. For a separately approved isolated project only:
 3. Deploy the same harmless marker as a second deployment. Read back its exact
    deployment ID, project ID, `READY` state, `target: null`, immutable generated
    Preview URL, and empty alias list. The project name must match
-   `matmetrics-legacy-fixture-MMDD-HHMM`; the immutable URL follows Vercel's
+   `matport-gate-rehearsal-YYYYMMDD-HHMM`; the immutable URL follows Vercel's
    generated deployment form `<project-name>-<unique-hash>-<scope-slug>.vercel.app`.
    See [Vercel generated URLs](https://vercel.com/docs/deployments/generated-urls).
 4. Dispatch **MatPort Vercel Preview rehearsal** from `main` with phase
@@ -171,17 +171,19 @@ recover a failed gate.
 
 | Resource | Exact inventory for the approved window | Required binding or purpose |
 | --- | --- | --- |
-| Vercel project | One `matmetrics-legacy-fixture-MMDD-HHMM` project in the approved team | SSO protected, no Git link or custom domain; one inert Production marker, one unaliased static marker Preview, and one unaliased pinned app Preview |
-| Identity Worker | `matport-gate-identity-<window>` | Binds only `matport-diag-id-<window>` |
-| Legacy Auth Worker | `matport-gate-legacy-<window>` | Binds only `matport-diag-app-<window>` |
-| Data Worker | `matport-gate-data-<window>` | Binds only `matport-diag-app-<window>` |
-| Keiko Worker | `matport-gate-keiko-<window>` | Binds only `matport-diag-keiko-<window>` |
-| Identity D1 | `matport-diag-id-<window>` | Synthetic MatPort identity and private pilot inbox |
-| App D1 | `matport-diag-app-<window>` | Synthetic app rows, exact identity mapping, preferences and isolated legacy auth rows |
-| Keiko D1 | `matport-diag-keiko-<window>` | One synthetic pre-existing Keiko session |
+| Vercel project | One `matport-gate-rehearsal-<window>` project in the approved team | SSO protected, no Git link or custom domain; one inert Production marker, one unaliased static marker Preview, and one unaliased pinned app Preview |
+| Identity Worker | `matport-gate-identity-<window>` | Binds only `matport-gate-identity-db-<window>` |
+| Legacy Auth Worker | `matport-gate-legacy-<window>` | Binds only `matport-gate-app-db-<window>` |
+| Data Worker | `matport-gate-data-<window>` | Binds only `matport-gate-app-db-<window>` |
+| Keiko Worker | `matport-gate-keiko-<window>` | Binds only `matport-gate-keiko-db-<window>` |
+| Identity D1 | `matport-gate-identity-db-<window>` | Synthetic MatPort identity and private pilot inbox |
+| App D1 | `matport-gate-app-db-<window>` | Synthetic app rows, exact identity mapping, preferences and isolated legacy auth rows |
+| Keiko D1 | `matport-gate-keiko-db-<window>` | One synthetic pre-existing Keiko session |
 
-At approval, replace `<window>` with one concrete, unique UTC suffix and record
-all exact names and IDs privately. Re-enumerate all D1 pages first; preserve
+At approval, replace `<window>` with one concrete, unique UTC `YYYYMMDD-HHMM`
+suffix and record all exact names and IDs privately. These names keep the
+topology in `docs/hosted-issuer-handoff-rehearsal-package.md` and replace its
+stale `20261224` suffix. Re-enumerate all D1 pages first; preserve
 the account's D1 quota and stop if the approved three databases do not fit.
 Use only the bindings above. Keep exact-host Access applications and short-
 lived tokens for only the named Workers. No real user data, mail delivery,

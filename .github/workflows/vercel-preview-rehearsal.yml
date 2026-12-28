@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       project_name:
-        description: Exact isolated project name (matmetrics-legacy-fixture-MMDD-HHMM)
+        description: Exact isolated project name (matport-gate-rehearsal-YYYYMMDD-HHMM)
         required: true
         type: string
       team_id:
@@ -83,6 +83,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
+      - name: Validate history Preview inputs
+        if: inputs.phase == 'history' && (inputs.app_deployment_id == '' || inputs.app_url == '')
+        shell: bash
+        run: |
+          echo '::error::The history phase requires app_deployment_id and app_url from the isolated Preview readback.'
+          exit 2
       - name: Verify isolated Preview marker
         if: inputs.phase == 'marker'
         env:
