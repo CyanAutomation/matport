@@ -1,0 +1,114 @@
+name: MatPort Vercel Preview rehearsal
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: Verify the inert Preview marker or run the single Keiko history diagnostic
+        required: true
+        type: choice
+        options: [marker, history]
+      project_id:
+        description: Exact isolated Vercel project ID
+        required: true
+        type: string
+      project_name:
+        description: Exact isolated project name (matmetrics-legacy-fixture-MMDD-HHMM)
+        required: true
+        type: string
+      team_id:
+        description: Exact isolated Vercel team ID
+        required: true
+        type: string
+      bootstrap_deployment_id:
+        description: Readback ID of the inert Production marker deployment in the isolated project
+        required: true
+        type: string
+      marker_deployment_id:
+        description: Readback ID of the harmless static marker Preview deployment
+        required: true
+        type: string
+      marker_url:
+        description: Exact immutable marker Preview URL (not a project alias)
+        required: true
+        type: string
+      app_deployment_id:
+        description: Exact MatMetrics app Preview deployment ID (required for history phase)
+        required: false
+        type: string
+      app_url:
+        description: Exact immutable MatMetrics app Preview URL (required for history phase)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  offline-contract:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - name: Run offline client and workflow contract tests
+        run: node --test scripts/vercel-preview-rehearsal.test.mjs
+
+  hosted-preview-rehearsal:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: offline-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: matport-vercel-preview-rehearsal
+    concurrency:
+      group: matport-vercel-preview-rehearsal
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - name: Verify isolated Preview marker
+        if: inputs.phase == 'marker'
+        env:
+          REHEARSAL_PHASE: marker
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          VERCEL_BOOTSTRAP_DEPLOYMENT_ID: ${{ inputs.bootstrap_deployment_id }}
+          VERCEL_MARKER_DEPLOYMENT_ID: ${{ inputs.marker_deployment_id }}
+          VERCEL_MARKER_URL: ${{ inputs.marker_url }}
+          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_PROJECT_TOKEN }}
+        run: node scripts/vercel-preview-rehearsal.mjs
+      - name: Run one synthetic Keiko history diagnostic
+        if: inputs.phase == 'history'
+        env:
+          REHEARSAL_PHASE: history
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          VERCEL_BOOTSTRAP_DEPLOYMENT_ID: ${{ inputs.bootstrap_deployment_id }}
+          VERCEL_MARKER_DEPLOYMENT_ID: ${{ inputs.marker_deployment_id }}
+          VERCEL_MARKER_URL: ${{ inputs.marker_url }}
+          VERCEL_APP_DEPLOYMENT_ID: ${{ inputs.app_deployment_id }}
+          VERCEL_APP_URL: ${{ inputs.app_url }}
+          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_PROJECT_TOKEN }}
+          MATPORT_REHEARSAL_EMAIL: ${{ secrets.MATPORT_REHEARSAL_EMAIL }}
+          MATPORT_REHEARSAL_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_PASSWORD }}
+          MATPORT_REHEARSAL_CANONICAL_ID: ${{ secrets.MATPORT_REHEARSAL_CANONICAL_ID }}
+        run: node scripts/vercel-preview-rehearsal.mjs
