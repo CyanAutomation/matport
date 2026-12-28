@@ -27,6 +27,7 @@ function implementedExchangeErrors() {
   for (const match of exchangeSource.matchAll(responsePattern)) {
     mappings.add(`${match[3]}|${match[1]}|${match[2]}`);
   }
+  assert.ok(mappings.size > 0, 'the handler scan must find coded exchange responses');
   return mappings;
 }
 
