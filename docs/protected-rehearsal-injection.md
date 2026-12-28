@@ -67,6 +67,25 @@ Return only fixed status and nonsecret resource IDs. Never print a response,
 exception body, object keys or a shape inferred from untrusted keys. Do not
 include tokens in browser requests, URLs or Page content.
 
+## Preview credential preflight
+
+Before requesting a fresh hosted window, run the offline regression with
+`npm run test:preview-credentials`. It uses synthetic values only.
+
+For an approved protected operator process, inject the intended Preview
+credentials into that process and run `npm run preflight:preview-credentials`.
+The check requires the Access client ID and secret, Data Worker API secret,
+auth handoff secret, and `MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN`. The
+readiness token must be 43–128 URL-safe characters and the handoff secret
+must contain at least 32 UTF-8 bytes. The command reports only fixed variable
+names and status. It makes no network calls and does not verify deployed
+values or authorize provisioning.
+
+Verify the exact Preview target and variable names independently after
+protected injection and before migrations. Keep all values server-only,
+out of shell history and tool output. Stop if any required variable is absent
+or invalid. A local pass does not establish that Vercel received the values.
+
 ## Revoke and reconcile
 
 ```sh

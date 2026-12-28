@@ -27,6 +27,7 @@ jobs:
       - run: npm test
       - run: node --test scripts/identity-pilot-preflight.test.mjs
       - run: node --test scripts/identity-access-probe.test.mjs
+      - run: npm run test:preview-credentials
 
   passkey-handoff:
     runs-on: ubuntu-latest
