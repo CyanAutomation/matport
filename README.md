@@ -2,6 +2,8 @@
 
 MatPort Phase 1A is a standalone local authentication foundation using TypeScript, Better Auth, a Cloudflare Worker, and local D1. This slice is for reproducible compatibility work only. It has no deployment workflow and must not be connected to production MatMetrics or Keiko Dojo.
 
+For the verified auth, issuer/JWKS, account recovery, and internal Keiko exchange surface, see the [current API contract](docs/api-contract.md). It documents tested behavior without replacing Better Auth's native endpoint schemas.
+
 ## Requirements
 
 - Node.js `24.22.3` (see `.node-version`)

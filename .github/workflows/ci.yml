@@ -25,6 +25,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run db:migrate:local
       - run: npm test
+      - run: node --test scripts/api-contract-docs.test.mjs
       - run: node --test scripts/identity-pilot-preflight.test.mjs
       - run: node --test scripts/identity-access-probe.test.mjs
       - run: npm run test:preview-credentials

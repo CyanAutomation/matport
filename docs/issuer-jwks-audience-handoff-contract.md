@@ -1,5 +1,10 @@
 # Issuer, JWKS, audience, and sign-in handoff contract
 
+For current implementation details and verified route/status behavior, see the
+[MatPort API contract](api-contract.md). This document remains the historical
+handoff decision and rehearsal record; its earlier proposed flows and refs are
+not a substitute for current source or test results.
+
 **Status: approved for local implementation and testing. Production pilot remains
 default-off and NO-GO.** The user approved this contract as written before local
 trust changes. Approval covers local implementation and tests only; it does not
