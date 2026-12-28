@@ -78,9 +78,14 @@ async function verifyProject(fetchImpl, token, scope, generating) {
 }
 
 function verifyProjectProtection(project) {
-  if (project.ssoProtection?.enabled !== true ||
-      project.ssoProtection?.deploymentType !== 'all_except_custom_domains' ||
-      project.link || project.gitRepository) fail('scope_mismatch');
+  const protection = project.ssoProtection;
+  const allDeployments = protection?.deploymentType === 'all' &&
+    (protection.enabled === undefined || protection.enabled === true);
+  const standardProtection = protection?.deploymentType === 'all_except_custom_domains' &&
+    protection.enabled === true;
+  if ((!allDeployments && !standardProtection) || project.link || project.gitRepository) {
+    fail('scope_mismatch');
+  }
 }
 
 function isProjectLocalDomain(domain, scope) {
@@ -175,7 +180,7 @@ async function generateBypass({ fetchImpl, token, scope, file, makeSecret }) {
     } catch {
       fail('reconcile_required');
     }
-    fail('unsafe_configuration');
+    fail(entry.isEnvVar === true ? 'unsafe_configuration' : 'bypass_metadata_unavailable');
   }
   return { status: 'stored' };
 }
@@ -198,7 +203,7 @@ export async function runBypassOperation({
     return await generateBypass({ fetchImpl, token, scope, file, makeSecret });
   } catch (error) {
     const allowed = new Set(['invalid_scope', 'invalid_file', 'scope_mismatch',
-      'api_unavailable', 'reconcile_required', 'unsafe_configuration']);
+      'api_unavailable', 'reconcile_required', 'unsafe_configuration', 'bypass_metadata_unavailable']);
     fail(allowed.has(error?.message) ? error.message : 'procedure_failed');
   }
 }
@@ -317,8 +322,10 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
     const result = await runBypassOperation({ ...parseArguments(process.argv.slice(2)),
       token: process.env.VERCEL_TOKEN });
     process.stdout.write(JSON.stringify(result) + '\n');
-  } catch {
-    process.stderr.write('Protected rehearsal operation failed. Inspect the private record and reconcile before retrying.\n');
+  } catch (error) {
+    const reason = ['unsafe_configuration', 'bypass_metadata_unavailable'].includes(error?.message)
+      ? error.message : 'operation_failed';
+    process.stderr.write('Protected rehearsal: ' + reason + '. Inspect the private record and reconcile before retrying.\n');
     process.exitCode = 1;
   }
 }

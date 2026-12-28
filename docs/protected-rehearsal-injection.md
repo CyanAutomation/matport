@@ -33,10 +33,38 @@ accepted. The generated domain does not authorize a production request.
 It generates a random secret locally and writes the scope, unique note and
 secret to a new owner-only file before
 calling Vercel. It checks the response inside the process and emits only a
-fixed status. It requires the new bypass to remain outside deployment
-environment variables. An unexpected environment assignment triggers immediate
-revocation. No response body or key is printed. The helper uses the
+fixed status. It requires an explicit `isEnvVar: false` for the new bypass.
+A true flag or missing or invalid metadata triggers immediate revocation.
+The fixed reasons `unsafe_configuration` and `bypass_metadata_unavailable`
+distinguish these cases without printing response bodies or keys. The helper uses the
 [Vercel protection bypass API](https://vercel.com/docs/rest-api/projects/update-protection-bypass-for-automation).
+
+## Provider compatibility and access choice
+
+Vercel documents that it automatically sets one bypass as a system deployment
+environment variable. A newly created project's first bypass may therefore
+fail this guard. The 28 December hosted run was revoked before data activation.
+Its exact flag was not retained. Do not accept a true or absent flag, or
+generate another bypass to probe the behavior.
+
+The project protection check accepts the documented `all` deployment type
+when `enabled` is absent or true. It rejects contradictory settings and still
+checks the project, team, Git linkage and every domain. Standard protection
+continues to require the existing explicit enabled flag.
+
+For a future window, evaluate [Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources)
+with an approved OIDC issuer and narrowly matched caller claims and environment.
+Confirm the Mac mini can obtain a short-lived token privately and that an
+anonymous request is denied. No such runner identity has been verified.
+Keep tokens in the operator process and validate the exact Preview host and
+allowed routes before sending them.
+
+An authorized browser session can check interactive SSO access. The Vercel CLI
+curl command can automatically generate a bypass, so it does not resolve this
+guard. The Vercel MCP fetch tool can create a 23-hour share link and return the
+response, which does not meet the current bounded, sanitized operator workflow.
+Do not use either as an unapproved fallback. No hosted access method has been
+activated by these offline checks.
 
 Use a private directory on the Mac mini. The example assumes the approved
 nonsecret scope variables are already set and `VERCEL_TOKEN` has been injected
