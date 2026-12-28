@@ -221,7 +221,7 @@ jobs:
           node --import tsx --test ../e2e/identity-split-route-rehearsal.test.mjs
 
   fallow-advisory:
-    name: Fallow changed-code audit (advisory)
+    name: Fallow changed-code audit (v3 legacy and v4.0.1 advisory)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -239,30 +239,78 @@ jobs:
           cache: npm
       - run: npm install --global npm@11.19.1
       - run: npm ci --ignore-scripts
-      - name: Test Fallow verdict reporter
-        run: node --test scripts/fallow-ci-report.test.mjs
-      - name: Audit new findings
+      - name: Test Fallow reporters, PR context and locked CLIs
+        run: node --test scripts/fallow-ci-report.test.mjs scripts/fallow-pr-context.test.mjs scripts/fallow-lock.test.mjs
+      - name: Resolve exact PR context
+        id: resolve_context
         shell: bash
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_BASE_REPO: ${{ github.event.pull_request.base.repo.full_name }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -euo pipefail
-          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ ]] || ! base="$(git merge-base HEAD "$PR_BASE_SHA")"; then
-            printf '## Fallow: Audit execution error\n\nCannot resolve the PR merge base.\n' >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::Missing or unresolvable PR merge base; Fallow audit is unverified."
+          fail() {
+            printf '## Fallow: Audit execution error\n\n%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$1"
+            exit 2
+          }
+          if [[ ! "${PR_BASE_SHA:-}" =~ ^[0-9a-f]{40}$ || ! "${PR_HEAD_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
+            fail 'Missing or malformed exact PR source or target SHA.'
+          fi
+          if ! git fetch --no-tags origin "$PR_BASE_SHA"; then
+            fail 'Cannot fetch the exact PR target commit.'
+          fi
+          context="$RUNNER_TEMP/fallow-pr-context.json"
+          context_status=0
+          node scripts/fallow-pr-context.mjs \
+            "$PR_HEAD_SHA" "$PR_BASE_SHA" "$PR_HEAD_REPO" "$PR_HEAD_REF" \
+            "$PR_BASE_REPO" "$PR_BASE_REF" "$GITHUB_REPOSITORY" "$context" || context_status=$?
+          if [[ "$context_status" -ne 0 ]]; then
+            fail 'Cannot validate exact PR source, target, checkout and unique merge-base identities.'
+          fi
+      - name: Audit and report both locked Fallow versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          context="$RUNNER_TEMP/fallow-pr-context.json"
+          base="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).merge_base_sha)' "$context")"
+          expected_head="$(node -e 'console.log(JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")).analyzed_head_sha)' "$context")"
+          v3_report="$(mktemp)"
+          v3_diagnostics="$(mktemp)"
+          v4_report="$(mktemp)"
+          v4_diagnostics="$(mktemp)"
+          trap 'rm -f "$v3_report" "$v3_diagnostics" "$v4_report" "$v4_diagnostics"' EXIT
+          v3_status=0
+          npm run --silent fallow:legacy:audit -- --base "$base" --format json > "$v3_report" 2> "$v3_diagnostics" || v3_status=$?
+          v4_status=0
+          npm run --silent fallow:audit -- --base "$base" --format json > "$v4_report" 2> "$v4_diagnostics" || v4_status=$?
+          if [[ "$(git rev-parse HEAD)" != "$expected_head" ]]; then
+            printf '## Fallow: Audit execution error\n\nThe checkout changed while Fallow was analyzing the PR.\n' >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::The checkout changed while Fallow was analyzing the PR."
             exit 2
           fi
-          head="$(git rev-parse HEAD)"
-          report="$(mktemp)"
-          diagnostics="$(mktemp)"
-          trap 'rm -f "$report" "$diagnostics"' EXIT
-          status=0
-          npm run --silent fallow:audit -- --base "$base" --format json > "$report" 2> "$diagnostics" || status=$?
-          node scripts/fallow-ci-report.mjs "$report" "$status" "$base" "$head" "$RUNNER_TEMP/fallow-validated-report.json" "$diagnostics"
+          report_status=0
+          node scripts/fallow-ci-report.mjs \
+            "$v3_report" "$v3_status" "$context" \
+            "$RUNNER_TEMP/fallow-v3-raw-audit.json" "$v3_diagnostics" 3.59.1 || report_status=$?
+          v4_reporter_status=0
+          node scripts/fallow-ci-report.mjs \
+            "$v4_report" "$v4_status" "$context" \
+            "$RUNNER_TEMP/fallow-v4-raw-audit.json" "$v4_diagnostics" 4.0.1 || v4_reporter_status=$?
+          if [[ "$report_status" -ne 0 ]]; then exit "$report_status"; fi
+          if [[ "$v4_reporter_status" -ne 0 ]]; then exit "$v4_reporter_status"; fi
       - name: Retain validated Fallow report
+        if: ${{ always() && steps.resolve_context.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: fallow-audit-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/fallow-validated-report.json
+          name: fallow-raw-audit-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/fallow-pr-context.json
+            ${{ runner.temp }}/fallow-v3-raw-audit.json
+            ${{ runner.temp }}/fallow-v4-raw-audit.json
           retention-days: 7
           if-no-files-found: error
