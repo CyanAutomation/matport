@@ -15,6 +15,10 @@ correlates it; do not infer a cause or patch runtime behavior from that status.
 Configure the rule on the **future isolated Vercel project only**, after a
 separate approval. Do not add an account-wide rule or a rule to MatMetrics
 production. Keep the project's other Deployment Protection settings enabled.
+The client accepts Vercel Authentication protection only when
+`ssoProtection.deploymentType` is `all` or `all_except_custom_domains`; in
+both documented active shapes, `enabled` may be absent or `true`. It rejects
+`null`, `false`, and every other protection value.
 
 Use the GitHub Actions issuer and this one workload rule. Keep all listed
 claims in the same rule so every value must match, and set its Vercel target
@@ -82,6 +86,12 @@ token, then sends the token only in
 origin. Vercel independently verifies the issuer signature, every configured
 claim and the Preview deployment environment. Redirects are rejected for
 authenticated requests, so the token cannot be forwarded to another origin.
+The protected job checks out the immutable `github.sha` from the dispatch
+event and verifies the checkout matches that event commit before running the
+client. The client also requires the runner token's documented `sha` and
+`workflow_sha` claims to equal that same dispatch commit, so a later movement
+of `main` cannot change the code under the approval or the workflow identity.
+See GitHub's [OIDC claim reference](https://docs.github.com/en/actions/reference/security/oidc).
 
 ## GitHub environment setup
 
@@ -119,9 +129,10 @@ is a static inert response. For a separately approved isolated project only:
 2. Make the project's first deployment this inert marker and read back that
    its target is `production` **inside the isolated project**. This bootstrap
    marker is metadata only in this workflow: no OIDC token or HTTP request is
-   sent to it. Its only permitted alias is that project's own
-   `<project-name>.vercel.app` domain. It must not refer to MatMetrics or its
-   production alias.
+   sent to it. Its immutable deployment URL must match Vercel's generated
+   `<project-name>-<unique-hash>-<scope-slug>.vercel.app` form. Its only
+   permitted alias is that project's own `<project-name>.vercel.app` domain.
+   It must not refer to MatMetrics or its production alias.
 3. Deploy the same harmless marker as a second deployment. Read back its exact
    deployment ID, project ID, `READY` state, `target: null`, immutable generated
    Preview URL, and empty alias list. The project name must match

@@ -78,8 +78,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify exact dispatch checkout
+        shell: bash
+        env:
+          EXPECTED_DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse --verify HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" != 'workflow_dispatch' || "$GITHUB_REF" != 'refs/heads/main' || \
+                "$GITHUB_SHA" != "$EXPECTED_DISPATCH_SHA" || "$actual_sha" != "$EXPECTED_DISPATCH_SHA" ]]; then
+            echo '::error::The protected job must use the exact workflow_dispatch commit from main.'
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version
@@ -100,6 +112,7 @@ jobs:
           VERCEL_MARKER_DEPLOYMENT_ID: ${{ inputs.marker_deployment_id }}
           VERCEL_MARKER_URL: ${{ inputs.marker_url }}
           VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_PROJECT_TOKEN }}
+          MATPORT_DISPATCH_SHA: ${{ github.sha }}
         run: node scripts/vercel-preview-rehearsal.mjs
       - name: Run one synthetic Keiko history diagnostic
         if: inputs.phase == 'history'
@@ -117,4 +130,5 @@ jobs:
           MATPORT_REHEARSAL_EMAIL: ${{ secrets.MATPORT_REHEARSAL_EMAIL }}
           MATPORT_REHEARSAL_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_PASSWORD }}
           MATPORT_REHEARSAL_CANONICAL_ID: ${{ secrets.MATPORT_REHEARSAL_CANONICAL_ID }}
+          MATPORT_DISPATCH_SHA: ${{ github.sha }}
         run: node scripts/vercel-preview-rehearsal.mjs

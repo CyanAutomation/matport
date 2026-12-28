@@ -98,7 +98,7 @@ function decodeJwtPayload(token) {
   return payload;
 }
 
-function verifyOidcToken(token, now) {
+function verifyOidcToken(token, now, expectedDispatchSha) {
   const claims = decodeJwtPayload(token);
   const exactClaims = {
     iss: OIDC_ISSUER,
@@ -113,6 +113,8 @@ function verifyOidcToken(token, now) {
     event_name: 'workflow_dispatch',
     environment: OIDC_ENVIRONMENT,
     sub: OIDC_SUBJECT,
+    sha: expectedDispatchSha,
+    workflow_sha: expectedDispatchSha,
   };
   if (Object.entries(exactClaims).some(([key, value]) => claims[key] !== value) ||
       !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.nbf) || !Number.isSafeInteger(claims.exp) ||
@@ -245,7 +247,7 @@ function isProjectProductionAlias(alias, projectName) {
 
 function verifyBootstrapTarget(deployment, scope) {
   const host = deploymentHost(deployment.url);
-  const pattern = new RegExp(`^${escapeRegexLiteral(scope.projectName)}(?:-[a-z0-9]+)?\\.vercel\\.app$`);
+  const pattern = new RegExp(`^${escapeRegexLiteral(scope.projectName)}(?:-[a-z0-9]+){2,}\\.vercel\\.app$`);
   const aliasesAreProjectLocal = deployment.alias.every((alias) => isProjectProductionAlias(alias, scope.projectName));
   if (deployment.target !== 'production' || !pattern.test(host) || !aliasesAreProjectLocal) {
     fail('deployment_scope_mismatch');
@@ -268,7 +270,8 @@ function hasRequiredProtection(project) {
   // ssoProtection object; setting it to null disables protection.
   const fullProtection = protection?.deploymentType === 'all' &&
     (protection.enabled === undefined || protection.enabled === true);
-  const standardProtection = protection?.deploymentType === 'all_except_custom_domains' && protection.enabled === true;
+  const standardProtection = protection?.deploymentType === 'all_except_custom_domains' &&
+    (protection.enabled === undefined || protection.enabled === true);
   return fullProtection || standardProtection;
 }
 
@@ -447,11 +450,13 @@ export async function runPreviewRehearsal({
   pilotEmail,
   pilotPassword,
   expectedUserId,
+  expectedDispatchSha,
   tokenSupplier,
   fetchImpl = fetch,
   now = () => Math.floor(Date.now() / 1000),
 } = {}) {
-  if (!['marker', 'history'].includes(phase) || typeof fetchImpl !== 'function' ||
+  if (!['marker', 'history'].includes(phase) || !/^[a-f0-9]{40}$/.test(expectedDispatchSha ?? '') ||
+      typeof fetchImpl !== 'function' ||
       typeof tokenSupplier !== 'function' || typeof now !== 'function') fail('invalid_scope');
   const origins = validateScope(scope, phase);
 
@@ -465,7 +470,7 @@ export async function runPreviewRehearsal({
     fail('oidc_token_missing');
   }
   if (typeof oidcToken !== 'string' || !oidcToken) fail('oidc_token_missing');
-  verifyOidcToken(oidcToken, now());
+  verifyOidcToken(oidcToken, now(), expectedDispatchSha);
   if (phase === 'marker') {
     const marker = await authenticatedMarker({ fetchImpl, origin: origins.markerOrigin, oidcToken });
     return { phase, status: 'verified', ...denialAndOrigin, ...marker };
@@ -582,6 +587,7 @@ async function main() {
       pilotEmail: env.MATPORT_REHEARSAL_EMAIL,
       pilotPassword: env.MATPORT_REHEARSAL_PASSWORD,
       expectedUserId: env.MATPORT_REHEARSAL_CANONICAL_ID,
+      expectedDispatchSha: env.MATPORT_DISPATCH_SHA,
       tokenSupplier: createGitHubOidcTokenSupplier(),
     });
     process.stdout.write(JSON.stringify(result) + '\n');

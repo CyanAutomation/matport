@@ -15,6 +15,7 @@ const scope = {
   appUrl: 'https://matport-gate-rehearsal-20261228-2132-app123-cyanautomation.vercel.app',
 };
 const expectedUserId = '12345678-1234-4234-8234-123456789abc';
+const dispatchSha = 'a'.repeat(40);
 const markerText = 'matport-preview-marker-v1\n';
 
 function jwt(claims) {
@@ -36,6 +37,8 @@ function identityClaims(overrides = {}) {
     event_name: 'workflow_dispatch',
     environment: 'matport-vercel-preview-rehearsal',
     sub: 'repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal',
+    sha: dispatchSha,
+    workflow_sha: dispatchSha,
     iat: now - 20,
     nbf: now - 20,
     exp: now + 240,
@@ -87,7 +90,7 @@ function fixture({
       }
       if (url.pathname === `/v13/deployments/${scope.bootstrapDeploymentId}`) {
         return response({ id: scope.bootstrapDeploymentId, projectId: scope.projectId, target: 'production',
-          readyState: 'READY', url: `${scope.projectName}.vercel.app`,
+          readyState: 'READY', url: `${scope.projectName}-productionmarker123-cyanautomation.vercel.app`,
           alias: [`${scope.projectName}.vercel.app`], ...bootstrap });
       }
       if (url.pathname === `/v13/deployments/${scope.markerDeploymentId}`) {
@@ -166,6 +169,7 @@ function fixture({
     args: {
       scope,
       phase,
+      expectedDispatchSha: dispatchSha,
       expectedUserId: phase === 'history' ? expectedUserId : undefined,
       vercelProjectToken: 'scoped-vercel-project-token',
       pilotEmail: phase === 'history' ? 'synthetic-pilot@example.test' : undefined,
@@ -188,6 +192,9 @@ test('marker phase verifies exact project and deployment readback, anonymous den
   assert.equal(f.supplierCalls.length, 1);
   assert.equal(f.supplierCalls[0], 'https://github.com/CyanAutomation');
   assert.equal(f.markerAuthenticatedCalls, 1);
+  assert.equal(f.calls.filter((call) => new URL(call.url).hostname ===
+    `${scope.projectName}-productionmarker123-cyanautomation.vercel.app`).length, 0,
+  'the Production bootstrap deployment is metadata-only');
   assert.equal(f.calls.filter((call) => call.url.includes('/api/sessions/list')).length, 0);
   assert.ok(f.calls.every((call) => call.url.startsWith('https://api.vercel.com/') ||
     call.url.startsWith(scope.markerUrl) || call.url.startsWith(scope.appUrl)));
@@ -228,6 +235,10 @@ test('rejects an expired or wrong-identity GitHub OIDC token before authenticate
     identityClaims({ repository_id: '1' }),
     identityClaims({ repository_owner_id: '1' }),
     identityClaims({ workflow_ref: 'CyanAutomation/matport/.github/workflows/other.yml@refs/heads/main' }),
+    identityClaims({ sha: 'b'.repeat(40) }),
+    identityClaims({ workflow_sha: 'b'.repeat(40) }),
+    identityClaims({ sha: undefined }),
+    identityClaims({ workflow_sha: undefined }),
     identityClaims({ event_name: 'pull_request' }),
     identityClaims({ ref: 'refs/heads/feature' }),
     identityClaims({ environment: 'other-environment' }),
@@ -261,6 +272,25 @@ test('rejects missing, malformed, and anonymous-allowed credentials without reac
   const disabledProtection = fixture({ protection: { deploymentType: 'all', enabled: false } });
   await assert.rejects(runPreviewRehearsal(disabledProtection.args), (error) => error.code === 'deployment_scope_mismatch');
   assert.equal(disabledProtection.supplierCalls.length, 0);
+  for (const protection of [
+    { deploymentType: 'all' },
+    { deploymentType: 'all', enabled: true },
+    { deploymentType: 'all_except_custom_domains' },
+    { deploymentType: 'all_except_custom_domains', enabled: true },
+  ]) {
+    const protectedProject = fixture({ protection });
+    assert.equal((await runPreviewRehearsal(protectedProject.args)).status, 'verified');
+  }
+  for (const protection of [
+    null,
+    { deploymentType: 'all', enabled: false },
+    { deploymentType: 'all_except_custom_domains', enabled: false },
+    { deploymentType: 'none' },
+  ]) {
+    const unprotectedProject = fixture({ protection });
+    await assert.rejects(runPreviewRehearsal(unprotectedProject.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(unprotectedProject.supplierCalls.length, 0);
+  }
   const noProjectToken = fixture();
   noProjectToken.args.vercelProjectToken = '';
   await assert.rejects(runPreviewRehearsal(noProjectToken.args), (error) => error.code === 'vercel_project_token_missing');
@@ -278,6 +308,7 @@ test('rejects the Production target, foreign project, aliases, and a deployment 
     { overrides: { bootstrap: { id: 'dpl_other' } } },
     { overrides: { bootstrap: { projectId: 'prj_other' } } },
     { overrides: { bootstrap: { alias: ['matmetrics-teal.vercel.app'] } } },
+    { overrides: { bootstrap: { url: `${scope.projectName}-onlyhash.vercel.app` } } },
   ];
   for (const { phase = 'marker', overrides } of cases) {
     const f = fixture({ ...overrides, phase });
@@ -340,6 +371,10 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.match(workflow, /app_deployment_id:/);
   assert.match(workflow, /if: inputs\.phase == 'history' && \(inputs\.app_deployment_id == '' \|\| inputs\.app_url == ''\)/);
   assert.match(workflow, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);
+  assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /EXPECTED_DISPATCH_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /git rev-parse --verify HEAD/);
+  assert.match(workflow, /MATPORT_DISPATCH_SHA: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /scripts\/vercel-preview-rehearsal\.test\.mjs/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
   assert.doesNotMatch(workflow, /pull_request_target|workflow_run|schedule:/);
