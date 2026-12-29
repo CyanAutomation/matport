@@ -6,13 +6,13 @@ import { createGitHubOidcTokenSupplier, runPreviewRehearsal } from './vercel-pre
 const now = 1_800_000_000;
 const scope = {
   projectId: 'prj_isolated123',
-  projectName: 'matport-gate-rehearsal-20261228-2132',
+  projectName: 'matport-gate-20261229-0745',
   teamId: 'team_isolated123',
   bootstrapDeploymentId: 'dpl_productionmarker123',
   markerDeploymentId: 'dpl_harmlessmarker123',
-  markerUrl: 'https://matport-gate-rehearsal-20261228-2132-marker123-cyanautomation.vercel.app',
+  markerUrl: 'https://matport-gate-20261229-0745-marker123-cyanautomations-projects.vercel.app',
   appDeploymentId: 'dpl_isolatedapp123',
-  appUrl: 'https://matport-gate-rehearsal-20261228-2132-app123-cyanautomation.vercel.app',
+  appUrl: 'https://matport-gate-20261229-0745-app123-cyanautomations-projects.vercel.app',
 };
 const expectedUserId = '12345678-1234-4234-8234-123456789abc';
 const dispatchSha = 'a'.repeat(40);
@@ -59,6 +59,7 @@ function fixture({
   anonymousStatus = 302,
   anonymousLocation = 'https://vercel.com/sso-api?url=https%3A%2F%2Fprotected.example.test',
   protection = { deploymentType: 'all' },
+  domains = [{ name: `${scope.projectName}.vercel.app`, projectId: scope.projectId, verified: true }],
   marker = markerText,
   bootstrap = {},
   markerDeployment = {},
@@ -86,11 +87,11 @@ function fixture({
           ssoProtection: protection, link: null, gitRepository: null });
       }
       if (url.pathname === `/v9/projects/${scope.projectId}/domains`) {
-        return response({ domains: [], pagination: { next: null } });
+        return response({ domains, pagination: { next: null } });
       }
       if (url.pathname === `/v13/deployments/${scope.bootstrapDeploymentId}`) {
         return response({ id: scope.bootstrapDeploymentId, projectId: scope.projectId, target: 'production',
-          readyState: 'READY', url: `${scope.projectName}-productionmarker123-cyanautomation.vercel.app`,
+          readyState: 'READY', url: `${scope.projectName}-prod123456-cyanautomations-projects.vercel.app`,
           alias: [`${scope.projectName}.vercel.app`], ...bootstrap });
       }
       if (url.pathname === `/v13/deployments/${scope.markerDeploymentId}`) {
@@ -198,6 +199,29 @@ test('marker phase verifies exact project and deployment readback, anonymous den
   assert.equal(f.calls.filter((call) => call.url.includes('/api/sessions/list')).length, 0);
   assert.ok(f.calls.every((call) => call.url.startsWith('https://api.vercel.com/') ||
     call.url.startsWith(scope.markerUrl) || call.url.startsWith(scope.appUrl)));
+});
+
+test('accepts the short project name and rejects Vercel’s observed truncated default domain', async () => {
+  const accepted = fixture();
+  assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
+  assert.match(scope.projectName, /^matport-gate-\d{8}-\d{4}$/);
+  for (const url of [scope.markerUrl, scope.appUrl]) {
+    assert.ok(new URL(url).hostname.split('.')[0].length <= 63, 'the immutable deployment label fits the DNS limit');
+  }
+  assert.equal(accepted.calls.filter((call) => new URL(call.url).pathname.endsWith('/domains')).length, 1);
+  for (const host of [
+    'matport-gate-rehearsal-20261229-074.vercel.app',
+    'matport-gate-20261229-0745-custom.vercel.app',
+  ]) {
+    const rejected = fixture({ domains: [{ name: host, projectId: scope.projectId, verified: true }] });
+    await assert.rejects(runPreviewRehearsal(rejected.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(rejected.supplierCalls.length, 0, 'no OIDC token is requested for an unexpected project domain');
+    assert.equal(rejected.markerAuthenticatedCalls, 0);
+  }
+  const legacyName = fixture();
+  legacyName.args.scope = { ...scope, projectName: 'matport-gate-rehearsal-20261229-0745' };
+  await assert.rejects(runPreviewRehearsal(legacyName.args), (error) => error.code === 'invalid_scope');
+  assert.equal(legacyName.calls.length, 0, 'the previous long naming convention is rejected before any request');
 });
 
 test('history phase performs a synthetic sign-in and exactly one Keiko history request, then signs out', async () => {
@@ -360,6 +384,7 @@ test('history identity must match the synthetic pilot and only the single seeded
 
 test('workflow permissions and dispatch restrictions keep the hosted job off pull requests', async () => {
   const workflow = await readFile(new URL('../.github/workflows/vercel-preview-rehearsal.yml', import.meta.url), 'utf8');
+  const docs = await readFile(new URL('../docs/vercel-preview-rehearsal.md', import.meta.url), 'utf8');
   assert.match(workflow, /^on:\n  pull_request:\n    branches: \[main\]\n  workflow_dispatch:/m);
   assert.match(workflow, /permissions:\n  contents: read/);
   assert.match(workflow, /id-token: write/);
@@ -368,6 +393,10 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.match(workflow, /needs: offline-contract/);
   assert.equal((workflow.match(/id-token: write/g) ?? []).length, 1, 'only the protected job may request runner OIDC');
   assert.match(workflow, /marker_deployment_id:/);
+  assert.match(workflow, /description: Exact isolated project name \(matport-gate-YYYYMMDD-HHMM\)/);
+  assert.match(docs, /Name the isolated project exactly `matport-gate-YYYYMMDD-HHMM`/);
+  assert.match(docs, /truncated label, custom alias, or other domain is rejected/);
+  assert.match(docs, /63-character DNS label limit/);
   assert.match(workflow, /app_deployment_id:/);
   assert.match(workflow, /if: inputs\.phase == 'history' && \(inputs\.app_deployment_id == '' \|\| inputs\.app_url == ''\)/);
   assert.match(workflow, /actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1/);

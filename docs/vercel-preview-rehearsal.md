@@ -119,6 +119,20 @@ environment gate must be configured before use. Do not put credentials in
 dispatch inputs, command arguments, artifacts, workflow summaries, or logs.
 No credential or OIDC token is minted by offline tests or by this change.
 
+## Isolated project naming
+
+Name the isolated project exactly `matport-gate-YYYYMMDD-HHMM`, using a unique
+UTC window suffix. The runner accepts only that deterministic pattern. Keep the
+project's exact verified default domain `${project-name}.vercel.app` in the
+domain inventory; a truncated label, custom alias, or other domain is rejected.
+Vercel truncates the project-name portion when a generated URL would exceed
+the 63-character DNS label limit. With the `cyanautomations-projects` scope
+slug and a nine-character deployment hash, this short project name keeps the
+immutable URL label to 61 characters. See [Vercel generated URL truncation](https://vercel.com/docs/deployments/generated-urls#truncation).
+The previous longer
+`matport-gate-rehearsal-YYYYMMDD-HHMM` pattern is rejected because its generated
+URL can be truncated and no longer proves the exact project name.
+
 ## Marker readback before more provisioning
 
 The marker file at `rehearsal/vercel-preview-marker/matport-preview-marker.txt`
@@ -136,7 +150,7 @@ is a static inert response. For a separately approved isolated project only:
 3. Deploy the same harmless marker as a second deployment. Read back its exact
    deployment ID, project ID, `READY` state, `target: null`, immutable generated
    Preview URL, and empty alias list. The project name must match
-   `matport-gate-rehearsal-YYYYMMDD-HHMM`; the immutable URL follows Vercel's
+   `matport-gate-YYYYMMDD-HHMM`; the immutable URL follows Vercel's
    generated deployment form `<project-name>-<unique-hash>-<scope-slug>.vercel.app`.
    See [Vercel generated URLs](https://vercel.com/docs/deployments/generated-urls).
 4. Dispatch **MatPort Vercel Preview rehearsal** from `main` with phase
@@ -182,7 +196,7 @@ recover a failed gate.
 
 | Resource | Exact inventory for the approved window | Required binding or purpose |
 | --- | --- | --- |
-| Vercel project | One `matport-gate-rehearsal-<window>` project in the approved team | SSO protected, no Git link or custom domain; one inert Production marker, one unaliased static marker Preview, and one unaliased pinned app Preview |
+| Vercel project | One `matport-gate-<window>` project in the approved team | SSO protected, no Git link or custom domain; one inert Production marker, one unaliased static marker Preview, and one unaliased pinned app Preview |
 | Identity Worker | `matport-gate-identity-<window>` | Binds only `matport-gate-identity-db-<window>` |
 | Legacy Auth Worker | `matport-gate-legacy-<window>` | Binds only `matport-gate-app-db-<window>` |
 | Data Worker | `matport-gate-data-<window>` | Binds only `matport-gate-app-db-<window>` |
