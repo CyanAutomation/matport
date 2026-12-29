@@ -34,15 +34,15 @@
     "jose": "6.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/vitest-plugin": "1.13.2",
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
     "fallow": "4.0.1",
     "fallow-legacy": "npm:fallow@3.59.1",
-    "playwright": "1.66.0",
-    "typescript": "7.0.2",
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
+    "wrangler": "4.176.2"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
