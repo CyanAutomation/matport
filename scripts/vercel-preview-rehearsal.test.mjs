@@ -7,7 +7,7 @@ const now = 1_800_000_000;
 const scope = {
   projectId: 'prj_isolated123',
   projectName: 'matport-gate-20261229-0745',
-  teamId: 'team_isolated123',
+  teamId: 'team_iiAXOy3dlpmr9L51Ul3BumS9',
   bootstrapDeploymentId: 'dpl_productionmarker123',
   markerDeploymentId: 'dpl_harmlessmarker123',
   markerUrl: 'https://matport-gate-20261229-0745-marker123-cyanautomations-projects.vercel.app',
@@ -55,6 +55,7 @@ function response(body, status = 200, headers = {}) {
 
 function fixture({
   phase = 'marker',
+  teamId = scope.teamId,
   token = jwt(identityClaims()),
   anonymousStatus = 302,
   anonymousLocation = 'https://vercel.com/sso-api?url=https%3A%2F%2Fprotected.example.test',
@@ -83,7 +84,7 @@ function fixture({
       assert.equal(headers.has('x-vercel-trusted-oidc-idp-token'), false,
         'the short-lived GitHub OIDC token must not be sent to the Vercel API');
       if (url.pathname === `/v9/projects/${scope.projectId}`) {
-        return response({ id: scope.projectId, name: scope.projectName, accountId: scope.teamId,
+        return response({ id: scope.projectId, name: scope.projectName, accountId: teamId,
           ssoProtection: protection, link: null, gitRepository: null });
       }
       if (url.pathname === `/v9/projects/${scope.projectId}/domains`) {
@@ -168,7 +169,7 @@ function fixture({
     get historyCalls() { return historyCalls; },
     get markerAuthenticatedCalls() { return markerAuthenticatedCalls; },
     args: {
-      scope,
+      scope: { ...scope, teamId },
       phase,
       expectedDispatchSha: dispatchSha,
       expectedUserId: phase === 'history' ? expectedUserId : undefined,
@@ -407,4 +408,23 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.match(workflow, /scripts\/vercel-preview-rehearsal\.test\.mjs/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
   assert.doesNotMatch(workflow, /pull_request_target|workflow_run|schedule:/);
+});
+
+test('permits only the verified team production alias on the inert bootstrap', async () => {
+  const defaultAlias = `${scope.projectName}.vercel.app`;
+  const teamAlias = `${scope.projectName}-cyanautomations-projects.vercel.app`;
+  const accepted = fixture({ bootstrap: { alias: [defaultAlias, teamAlias] } });
+  assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
+  for (const options of [
+    { teamId: 'team_other123', bootstrap: { alias: [defaultAlias, teamAlias] } },
+    { bootstrap: { alias: [defaultAlias, `${scope.projectName}-other-team.vercel.app`] } },
+    { bootstrap: { alias: [defaultAlias, `${teamAlias}.example.test`] } },
+    { bootstrap: { alias: [defaultAlias, 'matmetrics-teal.vercel.app'] } },
+    { markerDeployment: { alias: [teamAlias] } },
+    { phase: 'history', appDeployment: { alias: [teamAlias] } },
+  ]) {
+    const rejected = fixture(options);
+    await assert.rejects(runPreviewRehearsal(rejected.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(rejected.supplierCalls.length, 0);
+  }
 });
