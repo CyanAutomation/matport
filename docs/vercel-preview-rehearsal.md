@@ -144,8 +144,14 @@ is a static inert response. For a separately approved isolated project only:
    its target is `production` **inside the isolated project**. This bootstrap
    marker is metadata only in this workflow: no OIDC token or HTTP request is
    sent to it. Its immutable deployment URL must match Vercel's generated
-   `<project-name>-<unique-hash>-<scope-slug>.vercel.app` form. Its only
-   permitted alias is that project's own `<project-name>.vercel.app` domain.
+   `<project-name>-<unique-hash>-<scope-slug>.vercel.app` form. Its permitted
+   deployment aliases must include `<project-name>.vercel.app` and may include,
+   for verified team `team_iiAXOy3dlpmr9L51Ul3BumS9` only,
+   `<project-name>-cyanautomations-projects.vercel.app`. Vercel generates
+   the latter production URL from the project name and team slug. Reject every
+   other alias. This exception applies only to the inert bootstrap deployment.
+   The complete project domain inventory must contain exactly the verified default
+   domain, with no other entries.
    It must not refer to MatMetrics or its production alias.
 3. Deploy the same harmless marker as a second deployment. Read back its exact
    deployment ID, project ID, `READY` state, `target: null`, immutable generated

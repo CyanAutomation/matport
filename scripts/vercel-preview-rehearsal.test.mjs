@@ -7,7 +7,7 @@ const now = 1_800_000_000;
 const scope = {
   projectId: 'prj_isolated123',
   projectName: 'matport-gate-20261229-0745',
-  teamId: 'team_isolated123',
+  teamId: 'team_iiAXOy3dlpmr9L51Ul3BumS9',
   bootstrapDeploymentId: 'dpl_productionmarker123',
   markerDeploymentId: 'dpl_harmlessmarker123',
   markerUrl: 'https://matport-gate-20261229-0745-marker123-cyanautomations-projects.vercel.app',
@@ -53,13 +53,21 @@ function response(body, status = 200, headers = {}) {
   });
 }
 
+function fixtureDomainPage(url, domains, domainPages) {
+  if (!domainPages) return { domains, pagination: { next: null } };
+  const page = url.searchParams.get('until') === 'cursor2' ? 1 : 0;
+  return domainPages[page];
+}
+
 function fixture({
   phase = 'marker',
+  teamId = scope.teamId,
   token = jwt(identityClaims()),
   anonymousStatus = 302,
   anonymousLocation = 'https://vercel.com/sso-api?url=https%3A%2F%2Fprotected.example.test',
   protection = { deploymentType: 'all' },
   domains = [{ name: `${scope.projectName}.vercel.app`, projectId: scope.projectId, verified: true }],
+  domainPages,
   marker = markerText,
   bootstrap = {},
   markerDeployment = {},
@@ -83,11 +91,11 @@ function fixture({
       assert.equal(headers.has('x-vercel-trusted-oidc-idp-token'), false,
         'the short-lived GitHub OIDC token must not be sent to the Vercel API');
       if (url.pathname === `/v9/projects/${scope.projectId}`) {
-        return response({ id: scope.projectId, name: scope.projectName, accountId: scope.teamId,
+        return response({ id: scope.projectId, name: scope.projectName, accountId: teamId,
           ssoProtection: protection, link: null, gitRepository: null });
       }
       if (url.pathname === `/v9/projects/${scope.projectId}/domains`) {
-        return response({ domains, pagination: { next: null } });
+        return response(fixtureDomainPage(url, domains, domainPages));
       }
       if (url.pathname === `/v13/deployments/${scope.bootstrapDeploymentId}`) {
         return response({ id: scope.bootstrapDeploymentId, projectId: scope.projectId, target: 'production',
@@ -168,7 +176,7 @@ function fixture({
     get historyCalls() { return historyCalls; },
     get markerAuthenticatedCalls() { return markerAuthenticatedCalls; },
     args: {
-      scope,
+      scope: { ...scope, teamId },
       phase,
       expectedDispatchSha: dispatchSha,
       expectedUserId: phase === 'history' ? expectedUserId : undefined,
@@ -407,4 +415,60 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.match(workflow, /scripts\/vercel-preview-rehearsal\.test\.mjs/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact/);
   assert.doesNotMatch(workflow, /pull_request_target|workflow_run|schedule:/);
+});
+
+test('permits only the verified team production alias on the inert bootstrap', async () => {
+  const defaultAlias = `${scope.projectName}.vercel.app`;
+  const teamAlias = `${scope.projectName}-cyanautomations-projects.vercel.app`;
+  const accepted = fixture({ bootstrap: { alias: [defaultAlias, teamAlias] } });
+  assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
+  for (const options of [
+    { teamId: 'team_other123', bootstrap: { alias: [defaultAlias, teamAlias] } },
+    { bootstrap: { alias: [defaultAlias, `${scope.projectName}-other-team.vercel.app`] } },
+    { bootstrap: { alias: [defaultAlias, `${teamAlias}.example.test`] } },
+    { bootstrap: { alias: [defaultAlias, 'matmetrics-teal.vercel.app'] } },
+    { markerDeployment: { alias: [teamAlias] } },
+    { phase: 'history', appDeployment: { alias: [teamAlias] } },
+  ]) {
+    const rejected = fixture(options);
+    await assert.rejects(runPreviewRehearsal(rejected.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(rejected.supplierCalls.length, 0);
+  }
+});
+
+test('requires the default alias on the bootstrap deployment', async () => {
+  const teamAlias = `${scope.projectName}-cyanautomations-projects.vercel.app`;
+  for (const alias of [[], [teamAlias]]) {
+    const rejected = fixture({ bootstrap: { alias } });
+    await assert.rejects(runPreviewRehearsal(rejected.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(rejected.supplierCalls.length, 0);
+    assert.ok(rejected.calls.every((call) => call.url.startsWith('https://api.vercel.com/')));
+  }
+  const accepted = fixture({ bootstrap: { alias: [{ domain: `${scope.projectName}.vercel.app` }, teamAlias] } });
+  assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
+});
+
+test('requires the verified default domain across the complete project inventory', async () => {
+  const defaultDomain = { name: `${scope.projectName}.vercel.app`, projectId: scope.projectId, verified: true };
+  for (const options of [
+    { domains: [] },
+    { domainPages: [{ domains: [], pagination: { next: 'cursor2' } }, { domains: [], pagination: { next: null } }] },
+    { domainPages: [{ domains: [defaultDomain], pagination: { next: 'cursor2' } },
+      { domains: [defaultDomain], pagination: { next: null } }] },
+    { domainPages: [{ domains: [defaultDomain], pagination: { next: 'cursor2' } },
+      { domains: [{ ...defaultDomain, name: 'matmetrics-teal.vercel.app' }], pagination: { next: null } }] },
+    { domains: [{ ...defaultDomain, verified: false }] },
+    { domains: [{ ...defaultDomain, projectId: 'prj_other' }] },
+  ]) {
+    const rejected = fixture(options);
+    await assert.rejects(runPreviewRehearsal(rejected.args), (error) => error.code === 'deployment_scope_mismatch');
+    assert.equal(rejected.supplierCalls.length, 0);
+    assert.ok(rejected.calls.every((call) => call.url.startsWith('https://api.vercel.com/')));
+  }
+  const accepted = fixture({ domainPages: [
+    { domains: [], pagination: { next: 'cursor2' } },
+    { domains: [defaultDomain], pagination: { next: null } },
+  ] });
+  assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
+  assert.equal(accepted.calls.filter((call) => new URL(call.url).pathname.endsWith('/domains')).length, 2);
 });
