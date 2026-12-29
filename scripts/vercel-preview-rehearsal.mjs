@@ -204,16 +204,30 @@ function safeProjectDomain(domain, scope) {
   }
 }
 
+function recordProjectDomains(domains, scope, foundDefault) {
+  for (const domain of domains) {
+    safeProjectDomain(domain, scope);
+    if (foundDefault) fail('deployment_scope_mismatch');
+    foundDefault = true;
+  }
+  return foundDefault;
+}
+
+function requireDefaultDomain(foundDefault) {
+  if (!foundDefault) fail('deployment_scope_mismatch');
+}
+
 async function verifyProjectDomains(getJson, scope) {
   let until;
+  let foundDefault = false;
   for (let page = 0; page < 100; page++) {
     const query = { limit: '100' };
     if (until != null) query.until = until;
     const result = await getJson(`/v9/projects/${scope.projectId}/domains`, query);
     if (!Array.isArray(result.domains) || !isRecord(result.pagination)) fail('deployment_scope_mismatch');
-    for (const domain of result.domains) safeProjectDomain(domain, scope);
+    foundDefault = recordProjectDomains(result.domains, scope, foundDefault);
     const next = result.pagination.next;
-    if (next == null) return;
+    if (next == null) return requireDefaultDomain(foundDefault);
     if (typeof next !== 'string' || !next || next === until) fail('vercel_readback_unavailable');
     until = next;
   }
@@ -244,8 +258,12 @@ function verifyPreviewTarget(deployment, scope, expectedUrl) {
   }
 }
 
+function aliasHost(alias) {
+  return typeof alias === 'string' ? alias : alias?.domain;
+}
+
 function isProjectProductionAlias(alias, scope) {
-  const host = typeof alias === 'string' ? alias : alias?.domain;
+  const host = aliasHost(alias);
   const teamSlug = BOOTSTRAP_TEAM_SLUGS.get(scope.teamId);
   return host === `${scope.projectName}.vercel.app` ||
     (teamSlug !== undefined && host === `${scope.projectName}-${teamSlug}.vercel.app`);
@@ -254,8 +272,9 @@ function isProjectProductionAlias(alias, scope) {
 function verifyBootstrapTarget(deployment, scope) {
   const host = deploymentHost(deployment.url);
   const pattern = new RegExp(`^${escapeRegexLiteral(scope.projectName)}(?:-[a-z0-9]+){2,}\\.vercel\\.app$`);
+  const hasDefaultAlias = deployment.alias.some((alias) => aliasHost(alias) === `${scope.projectName}.vercel.app`);
   const aliasesAreProjectLocal = deployment.alias.every((alias) => isProjectProductionAlias(alias, scope));
-  if (deployment.target !== 'production' || !pattern.test(host) || !aliasesAreProjectLocal) {
+  if (deployment.target !== 'production' || !pattern.test(host) || !hasDefaultAlias || !aliasesAreProjectLocal) {
     fail('deployment_scope_mismatch');
   }
 }
