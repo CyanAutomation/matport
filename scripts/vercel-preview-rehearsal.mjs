@@ -71,7 +71,7 @@ function validateScope(scope, phase) {
     [scope.markerDeploymentId, /^dpl_[A-Za-z0-9]+$/],
   ];
   if (!ids.every(([value, pattern]) => isValidId(value, pattern)) ||
-      !isValidId(scope.projectName, /^matport-gate-rehearsal-\d{8}-\d{4}$/)) fail('invalid_scope');
+      !isValidId(scope.projectName, /^matport-gate-\d{8}-\d{4}$/)) fail('invalid_scope');
   const deploymentIds = [scope.bootstrapDeploymentId, scope.markerDeploymentId];
   if (phase === 'history') {
     if (!isValidId(scope.appDeploymentId, /^dpl_[A-Za-z0-9]+$/)) fail('invalid_scope');

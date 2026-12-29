@@ -15,7 +15,7 @@ on:
         required: true
         type: string
       project_name:
-        description: Exact isolated project name (matport-gate-rehearsal-YYYYMMDD-HHMM)
+        description: Exact isolated project name (matport-gate-YYYYMMDD-HHMM)
         required: true
         type: string
       team_id:
