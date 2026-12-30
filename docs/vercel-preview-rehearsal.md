@@ -92,13 +92,18 @@ client. The client also requires the runner token's documented `sha` and
 `workflow_sha` claims to equal that same dispatch commit, so a later movement
 of `main` cannot change the code under the approval or the workflow identity.
 See GitHub's [OIDC claim reference](https://docs.github.com/en/actions/reference/security/oidc).
+The `oidc-only` phase uses the runner-provided request URL and bearer capability
+as documented by GitHub, adding the same audience. It verifies the same claims
+without contacting Vercel or using environment secrets. Its output contains only
+`verified` or a fixed failure category. The local claim check does not verify
+the JWT signature independently; Vercel verifies it during a hosted run.
 
 ## GitHub environment setup
 
-Create GitHub Environment `matport-vercel-preview-rehearsal` and require a
-reviewer for each job. Restrict deployment branches to `main`; require the
-reviewer to check the approved isolated project, exact Preview deployment and
-the current resource inventory before approving a `history` run. Store only
+Use GitHub Environment `matport-vercel-preview-rehearsal` with deployment
+branches restricted to `main`. The owner has chosen no required reviewers for
+this environment. Check the separately approved scope and resource inventory
+before dispatching a hosted run. Store only
 these environment-scoped values after a separate hosted-run approval:
 
 - `VERCEL_PROJECT_TOKEN`: an expiring Vercel API token scoped to this exact
@@ -261,7 +266,7 @@ session during `history`.
 
 ## Local verification and dispatch
 
-Run `node --test scripts/vercel-preview-rehearsal.test.mjs` for offline
+Run `node --test scripts/vercel-preview-rehearsal.test.mjs scripts/github-oidc-diagnostic.test.mjs` for offline
 regression and workflow-contract checks. The existing repository commands
 remain applicable: `npm run typecheck`, `npm test`, API contract checks,
 existing rehearsal tests, and staged/full-branch Fallow audits.
@@ -269,9 +274,10 @@ existing rehearsal tests, and staged/full-branch Fallow audits.
 When a future hosted window is independently approved and the exact GitHub
 Environment and Vercel rule have been configured, select **Actions → MatPort
 Vercel Preview rehearsal → Run workflow**, choose the `main` branch and the
-`marker` or `history` phase, and enter only the exact nonsecret deployment
-readback identifiers and URL. A reviewer approval is required by the GitHub
-Environment. Phase `marker` requires the bootstrap and static marker Preview
+`oidc-only` phase first. This phase requires no project, deployment, URL or
+secret inputs. After it passes, separately approve the isolated hosted scope
+before dispatching `marker` or `history` with the exact nonsecret deployment
+readback identifiers and URL. Phase `marker` requires the bootstrap and static marker Preview
 IDs/URL; phase `history` additionally requires the pinned app Preview ID/URL.
 The workflow is never dispatched as part of PR validation.
 
