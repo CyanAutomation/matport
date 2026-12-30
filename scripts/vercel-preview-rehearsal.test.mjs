@@ -369,7 +369,7 @@ test('the runner token supplier requests only the exact GitHub audience from the
   assert.equal(call.init.method, 'GET');
   assert.equal(call.init.redirect, 'error');
   assert.equal(new Headers(call.init.headers).get('authorization'), 'Bearer short-lived-runner-request-capability');
-  await assert.rejects(supplier('https://github.com/other'), (error) => error.code === 'oidc_token_missing');
+  await assert.rejects(supplier('https://github.com/other'), (error) => error.code === 'oidc_audience_invalid');
   const wrongPort = createGitHubOidcTokenSupplier({
     env: {
       ACTIONS_ID_TOKEN_REQUEST_URL: 'https://pipelines.actions.githubusercontent.com:8443/runner/oidc',
@@ -377,7 +377,7 @@ test('the runner token supplier requests only the exact GitHub audience from the
     },
     fetchImpl: async () => assert.fail('runner token capability must not be sent to a nonstandard port'),
   });
-  await assert.rejects(wrongPort('https://github.com/CyanAutomation'), (error) => error.code === 'oidc_token_missing');
+  await assert.rejects(wrongPort('https://github.com/CyanAutomation'), (error) => error.code === 'oidc_request_url_invalid');
 });
 
 test('history identity must match the synthetic pilot and only the single seeded session is accepted', async () => {

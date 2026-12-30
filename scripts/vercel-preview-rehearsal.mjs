@@ -1,19 +1,14 @@
 import { pathToFileURL } from 'node:url';
+import { createGitHubOidcTokenSupplier, decodeJwtPayload, OIDC_AUDIENCE, verifyOidcToken } from './github-oidc.mjs';
+import { readBounded, readJson } from './rehearsal-http.mjs';
+
+export { createGitHubOidcTokenSupplier };
 
 const API_ORIGIN = 'https://api.vercel.com';
 // Verified Vercel team ID and slug for the isolated bootstrap production alias.
 const BOOTSTRAP_TEAM_SLUGS = new Map([
   ['team_iiAXOy3dlpmr9L51Ul3BumS9', 'cyanautomations-projects'],
 ]);
-const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
-const OIDC_AUDIENCE = 'https://github.com/CyanAutomation';
-const OIDC_REPOSITORY = 'CyanAutomation/matport';
-const OIDC_REPOSITORY_ID = '1468708278';
-const OIDC_REPOSITORY_OWNER_ID = '68898852';
-const OIDC_WORKFLOW = 'MatPort Vercel Preview rehearsal';
-const OIDC_WORKFLOW_REF = 'CyanAutomation/matport/.github/workflows/vercel-preview-rehearsal.yml@refs/heads/main';
-const OIDC_ENVIRONMENT = 'matport-vercel-preview-rehearsal';
-const OIDC_SUBJECT = `repo:${OIDC_REPOSITORY}:environment:${OIDC_ENVIRONMENT}`;
 const MARKER_PATH = '/matport-preview-marker.txt';
 const MARKER_TEXT = 'matport-preview-marker-v1\n';
 const HISTORY_PATH = '/api/sessions/list';
@@ -86,87 +81,6 @@ function validateScope(scope, phase) {
   const appTarget = phase === 'history' ? parsePreviewTarget(scope.appUrl, scope.projectName) : undefined;
   if (appTarget && markerTarget.origin === appTarget.origin) fail('invalid_scope');
   return { markerOrigin: markerTarget.origin, appOrigin: appTarget?.origin };
-}
-
-function decodeJwtPayload(token) {
-  if (typeof token !== 'string' || token.length < 40 || token.length > 16_384) fail('oidc_token_missing');
-  const parts = token.split('.');
-  if (parts.length !== 3 || parts.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) fail('oidc_claims_rejected');
-  let payload;
-  try {
-    payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
-  } catch {
-    fail('oidc_claims_rejected');
-  }
-  if (!isRecord(payload)) fail('oidc_claims_rejected');
-  return payload;
-}
-
-function verifyOidcToken(token, now, expectedDispatchSha) {
-  const claims = decodeJwtPayload(token);
-  const exactClaims = {
-    iss: OIDC_ISSUER,
-    aud: OIDC_AUDIENCE,
-    repository: OIDC_REPOSITORY,
-    repository_id: OIDC_REPOSITORY_ID,
-    repository_owner: 'CyanAutomation',
-    repository_owner_id: OIDC_REPOSITORY_OWNER_ID,
-    workflow: OIDC_WORKFLOW,
-    workflow_ref: OIDC_WORKFLOW_REF,
-    ref: 'refs/heads/main',
-    event_name: 'workflow_dispatch',
-    environment: OIDC_ENVIRONMENT,
-    sub: OIDC_SUBJECT,
-    sha: expectedDispatchSha,
-    workflow_sha: expectedDispatchSha,
-  };
-  if (Object.entries(exactClaims).some(([key, value]) => claims[key] !== value) ||
-      !Number.isSafeInteger(claims.iat) || !Number.isSafeInteger(claims.nbf) || !Number.isSafeInteger(claims.exp) ||
-      claims.iat > now + 60 || claims.nbf > now + 30 || claims.exp <= now ||
-      claims.exp - claims.iat > 600 || now - claims.iat > 600) fail('oidc_claims_rejected');
-}
-
-async function readBounded(response, maximumBytes) {
-  const declaredLength = Number(response.headers.get('content-length'));
-  if (Number.isFinite(declaredLength) && declaredLength > maximumBytes) fail('response_too_large');
-  if (!response.body) return '';
-  const reader = response.body.getReader();
-  const chunks = [];
-  let length = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      length += value.byteLength;
-      if (length > maximumBytes) {
-        await reader.cancel();
-        fail('response_too_large');
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const bytes = new Uint8Array(length);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    fail('invalid_response');
-  }
-}
-
-async function readJson(response, maximumBytes) {
-  const text = await readBounded(response, maximumBytes);
-  try {
-    return JSON.parse(text);
-  } catch {
-    fail('invalid_response');
-  }
 }
 
 function makeApiReader(fetchImpl, token, scope) {
@@ -534,44 +448,6 @@ async function authenticatedMarker({ fetchImpl, origin, oidcToken }) {
     fail('preview_marker_mismatch');
   }
   return { authenticatedStatus: authenticated.status };
-}
-
-function runnerOidcRequestUrl(env, audience) {
-  if (audience !== OIDC_AUDIENCE || typeof env.ACTIONS_ID_TOKEN_REQUEST_URL !== 'string' ||
-      typeof env.ACTIONS_ID_TOKEN_REQUEST_TOKEN !== 'string' || !env.ACTIONS_ID_TOKEN_REQUEST_TOKEN) {
-    fail('oidc_token_missing');
-  }
-  let url;
-  try {
-    url = new URL(env.ACTIONS_ID_TOKEN_REQUEST_URL);
-  } catch {
-    fail('oidc_token_missing');
-  }
-  if (url.protocol !== 'https:' || url.hostname !== 'pipelines.actions.githubusercontent.com' || url.port ||
-      url.username || url.password || url.hash) fail('oidc_token_missing');
-  url.searchParams.set('audience', audience);
-  return url;
-}
-
-async function fetchRunnerOidcToken(fetchImpl, env, audience) {
-  const url = runnerOidcRequestUrl(env, audience);
-  let response;
-  try {
-    response = await fetchImpl(url, {
-      method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10_000),
-      headers: { authorization: `Bearer ${env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}`, accept: 'application/json' },
-    });
-  } catch {
-    fail('oidc_token_missing');
-  }
-  if (response.status !== 200) fail('oidc_token_missing');
-  const body = await readJson(response, 32_768);
-  if (!isRecord(body) || typeof body.value !== 'string' || !body.value) fail('oidc_token_missing');
-  return body.value;
-}
-
-export function createGitHubOidcTokenSupplier({ fetchImpl = fetch, env = process.env } = {}) {
-  return (audience) => fetchRunnerOidcToken(fetchImpl, env, audience);
 }
 
 function environmentScope(env) {
