@@ -93,7 +93,11 @@ client. The client also requires the runner token's documented `sha` and
 of `main` cannot change the code under the approval or the workflow identity.
 See GitHub's [OIDC claim reference](https://docs.github.com/en/actions/reference/security/oidc).
 The `oidc-only` phase uses the runner-provided request URL and bearer capability
-as documented by GitHub, adding the same audience. It verifies the same claims
+as documented by GitHub, adding the same audience. It accepts only HTTPS hosts
+under `*.actions.githubusercontent.com`, which GitHub lists for
+[OIDC retrieval](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#communication-requirements-for-github-hosted-runners).
+Redirects are rejected so the capability cannot be forwarded to another host.
+It verifies the same claims
 without contacting Vercel or using environment secrets. Its output contains only
 `verified` or a fixed failure category. The local claim check does not verify
 the JWT signature independently; Vercel verifies it during a hosted run.

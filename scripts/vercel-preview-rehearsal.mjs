@@ -1,9 +1,8 @@
 import { pathToFileURL } from 'node:url';
-import { decodeJwtPayload, OIDC_AUDIENCE, verifyOidcToken } from './github-oidc.mjs';
-import { createGitHubOidcTokenSupplier } from './github-oidc.mjs';
+import { createGitHubOidcTokenSupplier, decodeJwtPayload, OIDC_AUDIENCE, verifyOidcToken } from './github-oidc.mjs';
 import { readBounded, readJson } from './rehearsal-http.mjs';
 
-export { createGitHubOidcTokenSupplier } from './github-oidc.mjs';
+export { createGitHubOidcTokenSupplier };
 
 const API_ORIGIN = 'https://api.vercel.com';
 // Verified Vercel team ID and slug for the isolated bootstrap production alias.

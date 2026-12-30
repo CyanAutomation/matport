@@ -6,7 +6,7 @@ import { runOidcDiagnostic } from './github-oidc-diagnostic.mjs';
 const sha = 'a'.repeat(40);
 const now = 1_800_000_000;
 const env = {
-  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://runner.example.test/oidc?api-version=2.0',
+  ACTIONS_ID_TOKEN_REQUEST_URL: 'https://another.actions.githubusercontent.com/oidc?api-version=2.0',
   ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'private-runner-capability',
   MATPORT_DISPATCH_SHA: sha,
 };
@@ -29,7 +29,7 @@ test('requests the documented runner URL with the exact audience and verifies cl
   let calls = 0;
   const result = await runOidcDiagnostic({ env, now: () => now, fetchImpl: async (url, init) => {
     calls++;
-    assert.equal(url.origin, 'https://runner.example.test');
+    assert.equal(url.origin, 'https://another.actions.githubusercontent.com');
     assert.equal(url.searchParams.get('api-version'), '2.0');
     assert.equal(url.searchParams.get('audience'), 'https://github.com/CyanAutomation');
     assert.equal(init.redirect, 'error');
@@ -46,6 +46,13 @@ test('reports fixed redacted failure categories for acquisition and claim failur
     [{ ...env, ACTIONS_ID_TOKEN_REQUEST_URL: '' }, async () => assert.fail(), 'oidc_request_unavailable'],
     [{ ...env, ACTIONS_ID_TOKEN_REQUEST_TOKEN: '' }, async () => assert.fail(), 'oidc_request_unavailable'],
     [{ ...env, ACTIONS_ID_TOKEN_REQUEST_URL: 'http://runner.example.test/' }, async () => assert.fail(), 'oidc_request_url_invalid'],
+    ...[
+      'https://runner.example.test/',
+      'https://pipelines.actions.githubusercontent.com.evil.test/',
+      'https://evilactions.githubusercontent.com/',
+      'https://pipelines.actions.githubusercontent.com@evil.test/',
+      'https://pipelines.actions.githubusercontent.com:8443/',
+    ].map((url) => [{ ...env, ACTIONS_ID_TOKEN_REQUEST_URL: url }, async () => assert.fail(), 'oidc_request_url_invalid']),
     [env, async () => { throw Error('private URL and header'); }, 'oidc_request_network_failed'],
     [env, async () => new Response('private body', { status: 403 }), 'oidc_request_http_failed'],
     [env, async () => new Response('private invalid json'), 'oidc_response_invalid'],

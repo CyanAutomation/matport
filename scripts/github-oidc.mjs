@@ -65,8 +65,10 @@ function parseRunnerUrl(value) {
   } catch {
     fail('oidc_request_url_invalid');
   }
-  // GitHub supplies this URL on the runner. Preserve its endpoint and query parameters.
-  if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash) {
+  // GitHub documents *.actions.githubusercontent.com for OIDC retrieval. Limit the
+  // bearer capability to that domain even if the runner environment is poisoned.
+  if (url.protocol !== 'https:' || !url.hostname.endsWith('.actions.githubusercontent.com') ||
+      url.port || url.username || url.password || url.hash) {
     fail('oidc_request_url_invalid');
   }
   return url;
