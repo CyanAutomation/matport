@@ -115,11 +115,13 @@ this environment. Check the separately approved scope and resource inventory
 before dispatching a hosted run. Store only
 these environment-scoped values after a separate hosted-run approval:
 
-- `VERCEL_PROJECT_TOKEN`: an expiring Vercel API token scoped to this exact
+- `VERCEL_REHEARSAL_PROJECT_TOKEN`: an expiring Vercel API token scoped to this exact
   isolated project. The client uses it only for `GET` project, domain and
   deployment metadata on `api.vercel.com`; it is separate from the OIDC
   Deployment Protection token and is never sent to the Preview origin. Create
-  it only for a future approved window, with the shortest practical expiry.
+  it only for a future approved window, with the shortest practical expiry. Keep
+  any existing `VERCEL_PROJECT_TOKEN` binding untouched. The workflow maps the
+  rehearsal secret to the client’s `VERCEL_PROJECT_TOKEN` input.
   Vercel documents project-scoped access tokens in its
   [Access tokens guide](https://vercel.com/docs/accounts/access-tokens).
 - `MATPORT_REHEARSAL_EMAIL`, `MATPORT_REHEARSAL_PASSWORD`, and
