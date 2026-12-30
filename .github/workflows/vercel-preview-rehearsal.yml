@@ -135,5 +135,6 @@ jobs:
           MATPORT_REHEARSAL_EMAIL: ${{ secrets.MATPORT_REHEARSAL_EMAIL }}
           MATPORT_REHEARSAL_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_PASSWORD }}
           MATPORT_REHEARSAL_CANONICAL_ID: ${{ secrets.MATPORT_REHEARSAL_CANONICAL_ID }}
+          MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN: ${{ secrets.MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN }}
           MATPORT_DISPATCH_SHA: ${{ github.sha }}
         run: node scripts/vercel-preview-rehearsal.mjs

@@ -23,6 +23,7 @@ const PREVIEW_ROUTES = new Map([
   ['/api/auth/sign-in/email', 'POST'],
   ['/api/auth/token', 'GET'],
   [HISTORY_PATH, 'GET'],
+  ['/api/internal/legacy-history-rehearsal/ready', 'GET'],
   ['/api/auth/sign-out', 'POST'],
 ]);
 
@@ -363,8 +364,20 @@ async function endSyntheticSession({ fetchImpl, origin, common, cookie }) {
   }
 }
 
-async function historyCheck({ fetchImpl, origin, oidcToken, pilotEmail, pilotPassword, expectedUserId, now }) {
+async function checkHistoryReadiness({ fetchImpl, origin, oidcToken, readinessToken }) {
+  if (!/^[A-Za-z0-9_-]{43,128}$/.test(readinessToken ?? '')) fail('history_readiness_failed');
+  const response = await previewFetch(fetchImpl, origin, '/api/internal/legacy-history-rehearsal/ready', {
+    method: 'GET',
+    headers: { [OIDC_HEADER]: oidcToken, authorization: `Bearer ${readinessToken}`, accept: 'application/json' },
+  }, true);
+  if (response.status !== 200) fail('history_readiness_failed');
+  const body = await readJson(response, MAX_APP_BODY_BYTES);
+  if (!isRecord(body) || body.ready !== true || Object.keys(body).length !== 1) fail('history_readiness_failed');
+}
+
+async function historyCheck({ fetchImpl, origin, oidcToken, pilotEmail, pilotPassword, expectedUserId, readinessToken, now }) {
   validatePilotCredentials(pilotEmail, pilotPassword, expectedUserId);
+  await checkHistoryReadiness({ fetchImpl, origin, oidcToken, readinessToken });
   const common = { [OIDC_HEADER]: oidcToken, origin, 'sec-fetch-site': 'same-origin' };
   let cookie;
   let primaryError;
@@ -389,6 +402,7 @@ export async function runPreviewRehearsal({
   pilotEmail,
   pilotPassword,
   expectedUserId,
+  readinessToken,
   expectedDispatchSha,
   tokenSupplier,
   fetchImpl = fetch,
@@ -415,7 +429,7 @@ export async function runPreviewRehearsal({
     return { phase, status: 'verified', ...denialAndOrigin, ...marker };
   }
   const history = await historyCheck({
-    fetchImpl, origin: origins.appOrigin, oidcToken, pilotEmail, pilotPassword, expectedUserId, now: now(),
+    fetchImpl, origin: origins.appOrigin, oidcToken, pilotEmail, pilotPassword, expectedUserId, readinessToken, now: now(),
   });
   return { phase, status: 'verified', ...denialAndOrigin, ...history };
 }
@@ -472,7 +486,7 @@ function cliErrorCode(error) {
     'auth_route_selection_failed', 'synthetic_sign_in_failed', 'session_reconcile_required',
     'app_token_unavailable', 'app_identity_mismatch',
     'history_shape_mismatch', 'history_request_failed', 'session_cleanup_failed',
-    'history_unattributed',
+    'history_unattributed', 'history_readiness_failed',
   ]);
   return allowed.has(error?.code) ? error.code : 'procedure_failed';
 }
@@ -488,6 +502,7 @@ async function main() {
       pilotEmail: env.MATPORT_REHEARSAL_EMAIL,
       pilotPassword: env.MATPORT_REHEARSAL_PASSWORD,
       expectedUserId: env.MATPORT_REHEARSAL_CANONICAL_ID,
+      readinessToken: env.MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN,
       expectedDispatchSha: env.MATPORT_DISPATCH_SHA,
       tokenSupplier: createGitHubOidcTokenSupplier(),
     });

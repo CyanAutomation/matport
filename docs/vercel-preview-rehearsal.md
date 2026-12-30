@@ -299,3 +299,5 @@ uploads artifacts. A successful offline run proves only the local guards and
 stubbed call order; hosted Vercel OIDC, trusted-source configuration,
 Cloudflare ingress correlation and Keiko history remain unverified until the
 separately approved hosted workflow and operator gates pass.
+
+For the hosted history phase, bind the expiring, isolated Preview readiness credential as the protected environment secret `MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN`. The workflow checks the exact protected app readiness endpoint before sign-in and stops on any mismatch. Remove the binding at cleanup.
