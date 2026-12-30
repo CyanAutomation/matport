@@ -29,6 +29,7 @@ jobs:
       - run: node --test scripts/identity-pilot-preflight.test.mjs
       - run: node --test scripts/identity-access-probe.test.mjs
       - run: npm run test:preview-credentials
+      - run: node --test scripts/vercel-preview-signout.integration.test.mjs
 
   passkey-handoff:
     runs-on: ubuntu-latest

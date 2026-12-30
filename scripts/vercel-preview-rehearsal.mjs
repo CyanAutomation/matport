@@ -13,7 +13,10 @@ const MARKER_PATH = '/matport-preview-marker.txt';
 const MARKER_TEXT = 'matport-preview-marker-v1\n';
 const HISTORY_PATH = '/api/sessions/list';
 const ROUTE_COOKIE_NAME = '__Secure-mm-auth-route=';
-const SESSION_COOKIE_NAMES = ['__Secure-matport.session_token=', 'matport.session_token='];
+const SESSION_COOKIE_NAMES = [
+  '__Secure-matport.session_token=', 'matport.session_token=',
+  '__Secure-better-auth.session_token=', 'better-auth.session_token=',
+];
 const MAX_API_BODY_BYTES = 1_048_576;
 const MAX_APP_BODY_BYTES = 65_536;
 const OIDC_HEADER = 'x-vercel-trusted-oidc-idp-token';
@@ -353,26 +356,55 @@ async function queryKeikoHistory({ fetchImpl, origin, common, cookie, appToken }
   return { historyStatus: 200, historySessions: 1, correlation };
 }
 
-async function endSyntheticSession({ fetchImpl, origin, common, cookie }) {
+export async function endSyntheticSession({ fetchImpl, origin, common, cookie }) {
+  let response;
   try {
-    const response = await previewFetch(fetchImpl, origin, '/api/auth/sign-out', {
-      method: 'POST', headers: { ...common, cookie, accept: 'application/json' },
+    response = await previewFetch(fetchImpl, origin, '/api/auth/sign-out', {
+      method: 'POST',
+      headers: { ...common, cookie, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({}),
     }, true);
-    if (response.status !== 200) fail('session_cleanup_failed');
-  } catch {
+    if (response.status !== 200) fail('session_cleanup_failed', { httpStatus: response.status });
+    const body = await readJson(response, MAX_APP_BODY_BYTES);
+    if (!isRecord(body) || body.success !== true) fail('session_cleanup_failed');
+  } catch (error) {
+    if (error?.code === 'session_cleanup_failed') throw error;
     fail('session_cleanup_failed');
   }
 }
 
-async function checkHistoryReadiness({ fetchImpl, origin, oidcToken, readinessToken }) {
-  if (!/^[A-Za-z0-9_-]{43,128}$/.test(readinessToken ?? '')) fail('history_readiness_failed');
-  const response = await previewFetch(fetchImpl, origin, '/api/internal/legacy-history-rehearsal/ready', {
-    method: 'GET',
-    headers: { [OIDC_HEADER]: oidcToken, authorization: `Bearer ${readinessToken}`, accept: 'application/json' },
-  }, true);
-  if (response.status !== 200) fail('history_readiness_failed');
-  const body = await readJson(response, MAX_APP_BODY_BYTES);
-  if (!isRecord(body) || body.ready !== true || Object.keys(body).length !== 1) fail('history_readiness_failed');
+function validateReadinessToken(token) {
+  if (token == null || token === '') fail('history_readiness_token_missing');
+  if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43,128}$/.test(token)) {
+    fail('history_readiness_token_invalid');
+  }
+}
+
+async function requestHistoryReadiness({ fetchImpl, origin, oidcToken, readinessToken }) {
+  try {
+    return await previewFetch(fetchImpl, origin, '/api/internal/legacy-history-rehearsal/ready', {
+      method: 'GET',
+      headers: { [OIDC_HEADER]: oidcToken, authorization: `Bearer ${readinessToken}`, accept: 'application/json' },
+    }, true);
+  } catch {
+    fail('history_readiness_transport_failed');
+  }
+}
+
+async function checkHistoryReadiness(options) {
+  validateReadinessToken(options.readinessToken);
+  const response = await requestHistoryReadiness(options);
+  if (response.status !== 200) fail('history_readiness_http_failed', { httpStatus: response.status });
+  let body;
+  try {
+    body = await readJson(response, MAX_APP_BODY_BYTES);
+  } catch {
+    fail('history_readiness_response_invalid');
+  }
+  if (!isRecord(body) || Object.keys(body).length !== 1 || typeof body.ready !== 'boolean') {
+    fail('history_readiness_response_invalid');
+  }
+  if (!body.ready) fail('history_readiness_not_ready');
 }
 
 async function historyCheck({ fetchImpl, origin, oidcToken, pilotEmail, pilotPassword, expectedUserId, readinessToken, now }) {
@@ -389,7 +421,14 @@ async function historyCheck({ fetchImpl, origin, oidcToken, pilotEmail, pilotPas
   } catch (error) {
     primaryError = error;
   } finally {
-    if (cookie) await endSyntheticSession({ fetchImpl, origin, common, cookie });
+    if (cookie) {
+      try {
+        await endSyntheticSession({ fetchImpl, origin, common, cookie });
+      } catch (cleanupError) {
+        if (!primaryError) throw cleanupError;
+        primaryError.cleanupFailed = true;
+      }
+    }
   }
   if (primaryError) throw primaryError;
   return result;
@@ -486,9 +525,22 @@ function cliErrorCode(error) {
     'auth_route_selection_failed', 'synthetic_sign_in_failed', 'session_reconcile_required',
     'app_token_unavailable', 'app_identity_mismatch',
     'history_shape_mismatch', 'history_request_failed', 'session_cleanup_failed',
-    'history_unattributed', 'history_readiness_failed',
+    'history_unattributed', 'history_readiness_token_missing', 'history_readiness_token_invalid',
+    'history_readiness_transport_failed', 'history_readiness_http_failed',
+    'history_readiness_response_invalid', 'history_readiness_not_ready',
   ]);
   return allowed.has(error?.code) ? error.code : 'procedure_failed';
+}
+
+function formatCliFailure(error) {
+  const reason = cliErrorCode(error);
+  const httpStatus = error?.evidence?.httpStatus;
+  const safeHttpStatus = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
+    ? { httpStatus } : {};
+  const cleanup = error?.cleanupFailed === true ? { cleanupFailed: true } : {};
+  return reason === 'history_unattributed'
+    ? { phase: 'history', status: 'blocked', reason: 'unattributed', ...error.evidence, ...cleanup }
+    : { status: 'blocked', reason, ...safeHttpStatus, ...cleanup };
 }
 
 async function main() {
@@ -508,11 +560,7 @@ async function main() {
     });
     process.stdout.write(JSON.stringify(result) + '\n');
   } catch (error) {
-    const reason = cliErrorCode(error);
-    const output = reason === 'history_unattributed'
-      ? { phase: 'history', status: 'blocked', reason: 'unattributed', ...error.evidence }
-      : { status: 'blocked', reason };
-    process.stderr.write(JSON.stringify(output) + '\n');
+    process.stderr.write(JSON.stringify(formatCliFailure(error)) + '\n');
     process.exitCode = 1;
   }
 }

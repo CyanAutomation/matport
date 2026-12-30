@@ -293,11 +293,22 @@ IDs/URL; phase `history` additionally requires the pinned app Preview ID/URL.
 The workflow is never dispatched as part of PR validation.
 
 The marker and history responses stay in process and are discarded. Successful
-output is a short JSON status record; failed output uses a fixed reason and,
-only for a single history 503, sanitized correlation values. Neither mode
+output is a short JSON status record. Failed output uses a fixed reason, a
+validated HTTP status where available, and sanitized correlation values for a
+single history 503. A cleanup failure is reported alongside the primary failure
+when both occur. Neither mode
 uploads artifacts. A successful offline run proves only the local guards and
 stubbed call order; hosted Vercel OIDC, trusted-source configuration,
 Cloudflare ingress correlation and Keiko history remain unverified until the
 separately approved hosted workflow and operator gates pass.
 
 For the hosted history phase, bind the expiring, isolated Preview readiness credential as the protected environment secret `MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN`. The workflow checks the exact protected app readiness endpoint before sign-in and stops on any mismatch. Remove the binding at cleanup.
+
+Readiness failures distinguish missing or invalid local credentials, transport
+failure, HTTP failure, and an invalid or negative readiness response. HTTP
+status alone does not identify which layer rejected the request. The workflow
+never prints readiness response bodies, credentials, or request headers, and
+never retries readiness or history. Sign-out sends an empty JSON object to the
+same protected Preview with the synthetic session cookie and requires the
+Better Auth success response. A failed sign-out does not hide an earlier
+history failure.

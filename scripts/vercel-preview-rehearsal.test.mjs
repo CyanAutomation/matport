@@ -74,6 +74,10 @@ function fixture({
   appDeployment = {},
   readinessStatus = 200,
   readinessBody = { ready: true },
+  readinessToken = 'r'.repeat(48),
+  sessionCookie = '__Secure-matport.session_token=private-cookie',
+  signOutBody = { success: true },
+  signOutStatus = 200,
   historyStatus = 200,
   historyBody = { sessions: [{ id: 'synthetic-keiko-session-existing', keikoRevision: 2 }] },
 } = {}) {
@@ -154,26 +158,30 @@ function fixture({
       assert.equal(headers.get('sec-fetch-site'), 'same-origin');
       assert.equal(headers.get('cookie'), '__Secure-mm-auth-route=private-route');
       assert.deepEqual(JSON.parse(init.body), { email: 'synthetic-pilot@example.test', password: 'never-print-this' });
-      return new Response('{}', { status: 200, headers: { 'set-cookie': '__Secure-matport.session_token=private-cookie; Path=/; Secure; HttpOnly' } });
+      return new Response('{}', { status: 200, headers: { 'set-cookie': sessionCookie + '; Path=/; Secure; HttpOnly' } });
     }
     if (url.pathname === '/api/auth/token') {
       assert.equal(init.method, 'GET');
-      assert.equal(headers.get('cookie'), '__Secure-matport.session_token=private-cookie');
+      assert.equal(headers.get('cookie'), sessionCookie);
       return response({ token: appToken });
     }
     if (url.pathname === '/api/sessions/list') {
       historyCalls++;
       assert.equal(init.method, 'GET');
       assert.equal(headers.get('authorization'), `Bearer ${appToken}`);
-      assert.equal(headers.get('cookie'), '__Secure-matport.session_token=private-cookie');
+      assert.equal(headers.get('cookie'), sessionCookie);
       return response(historyBody, historyStatus, {
         'x-vercel-id': 'sfo1::safe-correlation-id', 'cf-ray': '0123456789abcdef-SJC',
       });
     }
     if (url.pathname === '/api/auth/sign-out') {
       assert.equal(init.method, 'POST');
-      assert.equal(headers.get('cookie'), '__Secure-matport.session_token=private-cookie');
-      return response({}, 200);
+      assert.equal(headers.get('cookie'), sessionCookie);
+      assert.equal(headers.get('origin'), appOrigin);
+      assert.equal(headers.get('sec-fetch-site'), 'same-origin');
+      assert.equal(headers.get('content-type'), 'application/json');
+      assert.deepEqual(JSON.parse(init.body), {});
+      return response(signOutBody, signOutStatus);
     }
     assert.fail(`Unexpected Preview path ${url.pathname}`);
   };
@@ -190,7 +198,7 @@ function fixture({
       vercelProjectToken: 'scoped-vercel-project-token',
       pilotEmail: phase === 'history' ? 'synthetic-pilot@example.test' : undefined,
       pilotPassword: phase === 'history' ? 'never-print-this' : undefined,
-      readinessToken: phase === 'history' ? 'r'.repeat(48) : undefined,
+      readinessToken: phase === 'history' ? readinessToken : undefined,
       now: () => now,
       fetchImpl,
       tokenSupplier: async (audience) => {
@@ -496,10 +504,67 @@ test('history requires protected readiness before sign-in and never retries a fa
   const paths = good.calls.map((call) => new URL(call.url).pathname);
   assert.ok(paths.indexOf('/api/internal/legacy-history-rehearsal/ready') < paths.indexOf('/api/auth/__handoff'));
   assert.equal(paths.filter((p) => p === '/api/internal/legacy-history-rehearsal/ready').length, 1);
-  for (const options of [{ readinessStatus: 503 }, { readinessBody: { ready: false } }]) {
+  for (const [options, code, evidence] of [
+    [{ readinessToken: null }, 'history_readiness_token_missing', undefined],
+    [{ readinessToken: 'invalid-secret' }, 'history_readiness_token_invalid', undefined],
+    [{ readinessStatus: 404, readinessBody: 'private upstream detail' }, 'history_readiness_http_failed', { httpStatus: 404 }],
+    [{ readinessStatus: 503, readinessBody: { ready: false } }, 'history_readiness_http_failed', { httpStatus: 503 }],
+    [{ readinessBody: 'private upstream detail' }, 'history_readiness_response_invalid', undefined],
+    [{ readinessBody: { ready: false } }, 'history_readiness_not_ready', undefined],
+    [{ readinessBody: { ready: true, private: 'private upstream detail' } }, 'history_readiness_response_invalid', undefined],
+    [{ readinessBody: 'x'.repeat(70_000) }, 'history_readiness_response_invalid', undefined],
+  ]) {
     const bad = fixture({ phase: 'history', ...options });
-    await assert.rejects(runPreviewRehearsal(bad.args), (error) => error.code === 'history_readiness_failed');
+    await assert.rejects(runPreviewRehearsal(bad.args), (error) => {
+      assert.equal(error.code, code);
+      assert.deepEqual(error.evidence, evidence);
+      assert.doesNotMatch(JSON.stringify({ message: error.message, evidence: error.evidence }), /private upstream detail|invalid-secret|r{43}/);
+      return true;
+    });
     assert.equal(bad.historyCalls, 0);
     assert.equal(bad.calls.filter((c) => new URL(c.url).pathname.startsWith('/api/auth/')).length, 0);
+    const readinessCalls = bad.calls.filter((c) => new URL(c.url).pathname === '/api/internal/legacy-history-rehearsal/ready');
+    assert.equal(readinessCalls.length, 'readinessToken' in options ? 0 : 1);
   }
+});
+
+test('sign-out handles the legacy session cookie and requires a successful JSON result', async () => {
+  const legacy = fixture({ phase: 'history', sessionCookie: 'better-auth.session_token=private-cookie' });
+  await runPreviewRehearsal(legacy.args);
+  assert.equal(legacy.calls.filter((c) => new URL(c.url).pathname === '/api/auth/sign-out').length, 1);
+  const unsuccessful = fixture({ phase: 'history', signOutBody: { success: false } });
+  await assert.rejects(runPreviewRehearsal(unsuccessful.args), (error) => error.code === 'session_cleanup_failed');
+  assert.equal(unsuccessful.historyCalls, 1, 'cleanup failure must not retry history');
+});
+
+test('sign-out failure does not hide an uncertain history outcome', async () => {
+  const f = fixture({ phase: 'history', historyStatus: 503, signOutStatus: 400 });
+  await assert.rejects(runPreviewRehearsal(f.args), (error) => {
+    assert.equal(error.code, 'history_unattributed');
+    assert.equal(error.cleanupFailed, true);
+    assert.equal(error.evidence.status, 503);
+    return true;
+  });
+  assert.equal(f.historyCalls, 1);
+  assert.equal(f.calls.filter((c) => new URL(c.url).pathname === '/api/auth/sign-out').length, 1);
+});
+
+test('readiness transport failures are redacted and never retried', async () => {
+  const f = fixture({ phase: 'history' });
+  const fetchImpl = f.args.fetchImpl;
+  let attempts = 0;
+  f.args.fetchImpl = (url, init) => {
+    if (new URL(url).pathname === '/api/internal/legacy-history-rehearsal/ready') {
+      attempts++;
+      throw new Error('private upstream detail');
+    }
+    return fetchImpl(url, init);
+  };
+  await assert.rejects(runPreviewRehearsal(f.args), (error) => {
+    assert.equal(error.code, 'history_readiness_transport_failed');
+    assert.doesNotMatch(error.message, /private upstream detail/);
+    return true;
+  });
+  assert.equal(attempts, 1);
+  assert.equal(f.historyCalls, 0);
 });
