@@ -72,6 +72,8 @@ function fixture({
   bootstrap = {},
   markerDeployment = {},
   appDeployment = {},
+  readinessStatus = 200,
+  readinessBody = { ready: true },
   historyStatus = 200,
   historyBody = { sessions: [{ id: 'synthetic-keiko-session-existing', keikoRevision: 2 }] },
 } = {}) {
@@ -135,6 +137,11 @@ function fixture({
       return new Response('', { status: anonymousStatus, headers: { location: anonymousLocation } });
     }
     assert.equal(init.redirect, 'error', 'authenticated requests must reject redirects');
+    if (url.pathname === '/api/internal/legacy-history-rehearsal/ready') {
+      assert.equal(init.method, 'GET');
+      assert.equal(headers.get('authorization'), 'Bearer ' + 'r'.repeat(48));
+      return response(readinessBody, readinessStatus);
+    }
     if (url.pathname === '/api/auth/__handoff') {
       assert.equal(init.method, 'POST');
       assert.equal(headers.get('origin'), appOrigin);
@@ -183,6 +190,7 @@ function fixture({
       vercelProjectToken: 'scoped-vercel-project-token',
       pilotEmail: phase === 'history' ? 'synthetic-pilot@example.test' : undefined,
       pilotPassword: phase === 'history' ? 'never-print-this' : undefined,
+      readinessToken: phase === 'history' ? 'r'.repeat(48) : undefined,
       now: () => now,
       fetchImpl,
       tokenSupplier: async (audience) => {
@@ -480,4 +488,18 @@ test('hosted phases use only the separate rehearsal project credential', async (
   assert.doesNotMatch(workflow, /secrets\.VERCEL_PROJECT_TOKEN\b/);
   const docs = await readFile(new URL('../docs/vercel-preview-rehearsal.md', import.meta.url), 'utf8');
   assert.match(docs, /VERCEL_REHEARSAL_PROJECT_TOKEN/);
+});
+
+test('history requires protected readiness before sign-in and never retries a failed readiness', async () => {
+  const good = fixture({ phase: 'history' });
+  await runPreviewRehearsal(good.args);
+  const paths = good.calls.map((call) => new URL(call.url).pathname);
+  assert.ok(paths.indexOf('/api/internal/legacy-history-rehearsal/ready') < paths.indexOf('/api/auth/__handoff'));
+  assert.equal(paths.filter((p) => p === '/api/internal/legacy-history-rehearsal/ready').length, 1);
+  for (const options of [{ readinessStatus: 503 }, { readinessBody: { ready: false } }]) {
+    const bad = fixture({ phase: 'history', ...options });
+    await assert.rejects(runPreviewRehearsal(bad.args), (error) => error.code === 'history_readiness_failed');
+    assert.equal(bad.historyCalls, 0);
+    assert.equal(bad.calls.filter((c) => new URL(c.url).pathname.startsWith('/api/auth/')).length, 0);
+  }
 });
