@@ -26,8 +26,8 @@ const matmetricsRoot = path.resolve(process.env.MATMETRICS_CHECKOUT ?? path.join
 const keikoRoot = path.resolve(process.env.KEIKO_DOJO_LOCAL_ROOT ?? path.join(matportRoot, '..', 'keiko-dojo'));
 const MATPORT_REVISION = process.env.MATPORT_REHEARSAL_REVISION;
 const MATPORT_BRANCH = process.env.MATPORT_REHEARSAL_BRANCH;
-const MATMETRICS_REVISION = '65ebf0b1d9fe8116fea5e9eea6478cb3be19e4c6';
-const KEIKO_REVISION = '772e30bafec4afb60dc8c835a70ab25e8626a89d';
+const MATMETRICS_REVISION = 'bbfb83c701f75b34a26352bb1145e8bb313a4b45';
+const KEIKO_REVISION = '060e94fc677ae00a1b1edc1f324f6dda0394a038';
 const APP_FIXTURE = path.join(matportRoot, 'test/fixtures/identity-split/matmetrics-app.sql');
 
 function git(root, args) {
