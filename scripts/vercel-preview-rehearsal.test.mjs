@@ -36,7 +36,7 @@ function identityClaims(overrides = {}) {
     ref: 'refs/heads/main',
     event_name: 'workflow_dispatch',
     environment: 'matport-vercel-preview-rehearsal',
-    sub: 'repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal',
+    sub: 'repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal',
     sha: dispatchSha,
     workflow_sha: dispatchSha,
     iat: now - 20,
@@ -275,6 +275,7 @@ test('rejects an expired or wrong-identity GitHub OIDC token before authenticate
     identityClaims({ ref: 'refs/heads/feature' }),
     identityClaims({ environment: 'other-environment' }),
     identityClaims({ aud: 'https://github.com/other' }),
+    identityClaims({ sub: 'repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal' }),
   ]) {
     const f = fixture({ token: jwt(claims) });
     await assert.rejects(runPreviewRehearsal(f.args), (error) => error.code === 'oidc_claims_rejected');

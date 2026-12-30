@@ -2,13 +2,15 @@ import { readJson } from './rehearsal-http.mjs';
 
 const OIDC_ISSUER = 'https://token.actions.githubusercontent.com';
 export const OIDC_AUDIENCE = 'https://github.com/CyanAutomation';
-const OIDC_REPOSITORY = 'CyanAutomation/matport';
+const OIDC_REPOSITORY_OWNER = 'CyanAutomation';
+const OIDC_REPOSITORY_NAME = 'matport';
+const OIDC_REPOSITORY = `${OIDC_REPOSITORY_OWNER}/${OIDC_REPOSITORY_NAME}`;
 const OIDC_REPOSITORY_ID = '1468708278';
 const OIDC_REPOSITORY_OWNER_ID = '68898852';
 const OIDC_WORKFLOW = 'MatPort Vercel Preview rehearsal';
 const OIDC_WORKFLOW_REF = 'CyanAutomation/matport/.github/workflows/vercel-preview-rehearsal.yml@refs/heads/main';
 const OIDC_ENVIRONMENT = 'matport-vercel-preview-rehearsal';
-const OIDC_SUBJECT = `repo:${OIDC_REPOSITORY}:environment:${OIDC_ENVIRONMENT}`;
+const OIDC_SUBJECT = `repo:${OIDC_REPOSITORY_OWNER}@${OIDC_REPOSITORY_OWNER_ID}/${OIDC_REPOSITORY_NAME}@${OIDC_REPOSITORY_ID}:environment:${OIDC_ENVIRONMENT}`;
 
 const fail = (code) => {
   const error = new Error(code);
@@ -41,7 +43,7 @@ export function verifyOidcToken(token, now, expectedDispatchSha) {
     aud: OIDC_AUDIENCE,
     repository: OIDC_REPOSITORY,
     repository_id: OIDC_REPOSITORY_ID,
-    repository_owner: 'CyanAutomation',
+    repository_owner: OIDC_REPOSITORY_OWNER,
     repository_owner_id: OIDC_REPOSITORY_OWNER_ID,
     workflow: OIDC_WORKFLOW,
     workflow_ref: OIDC_WORKFLOW_REF,

@@ -36,7 +36,7 @@ environment to Preview only:
 | `ref` | `refs/heads/main` |
 | `event_name` | `workflow_dispatch` |
 | `environment` | `matport-vercel-preview-rehearsal` |
-| `sub` | `repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal` |
+| `sub` | `repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal` |
 
 In Vercel **Settings → Deployment Protection → Trusted Sources → External
 Services**, select GitHub Actions, the CyanAutomation account, repository
@@ -62,7 +62,7 @@ merge into the full `trustedSources` payload:
         "ref": ["refs/heads/main"],
         "event_name": ["workflow_dispatch"],
         "environment": ["matport-vercel-preview-rehearsal"],
-        "sub": ["repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal"]
+        "sub": ["repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal"]
       },
       "to": { "slugs": ["preview"] }
     }
@@ -78,7 +78,12 @@ is part of this scope. Vercel's
 documents the update endpoint and rule shape.
 
 GitHub OIDC tokens use the standard issuer
-`https://token.actions.githubusercontent.com`. The client asks the runner for
+`https://token.actions.githubusercontent.com`. The repository's
+[OIDC configuration](https://api.github.com/repos/CyanAutomation/matport/actions/oidc/customization/sub)
+uses the immutable subject with owner and repository IDs. The client and the
+future Preview rule require that exact subject. Do not accept the legacy
+name-only subject. See GitHub's [immutable subject reference](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims).
+The client asks the runner for
 the exact audience above, locally rejects a missing, expired, wrong-repository,
 wrong-workflow, wrong-ref, wrong-event, wrong-environment, or wrong-subject
 token, then sends the token only in

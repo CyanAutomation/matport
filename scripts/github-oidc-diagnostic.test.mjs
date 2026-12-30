@@ -19,7 +19,7 @@ function token(overrides = {}) {
     workflow: 'MatPort Vercel Preview rehearsal',
     workflow_ref: 'CyanAutomation/matport/.github/workflows/vercel-preview-rehearsal.yml@refs/heads/main',
     ref: 'refs/heads/main', event_name: 'workflow_dispatch', environment: 'matport-vercel-preview-rehearsal',
-    sub: 'repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal',
+    sub: 'repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal',
     sha, workflow_sha: sha, iat: now - 10, nbf: now - 10, exp: now + 240, ...overrides,
   };
   return `header.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.signature`;
@@ -58,6 +58,8 @@ test('reports fixed redacted failure categories for acquisition and claim failur
     [env, async () => new Response('private invalid json'), 'oidc_response_invalid'],
     [env, async () => Response.json({ value: '' }), 'oidc_response_invalid'],
     [env, async () => Response.json({ value: token({ aud: 'wrong' }) }), 'oidc_claims_rejected'],
+    [env, async () => Response.json({ value: token({ sub: 'repo:CyanAutomation/matport:environment:matport-vercel-preview-rehearsal' }) }), 'oidc_claims_rejected'],
+    [env, async () => Response.json({ value: token({ sub: 'repo:CyanAutomation@68898852/matport@1:environment:matport-vercel-preview-rehearsal' }) }), 'oidc_claims_rejected'],
     [env, async () => Response.json({ value: token({ workflow_sha: 'b'.repeat(40) }) }), 'oidc_claims_rejected'],
   ];
   for (const [runnerEnv, fetchImpl, reason] of cases) {
@@ -72,4 +74,14 @@ test('workflow keeps the diagnostic in the same main-only protected job without 
   assert.match(workflow, /if: inputs\.phase == 'oidc-only'[\s\S]*?run: node scripts\/github-oidc-diagnostic\.mjs/);
   assert.equal((workflow.match(/id-token: write/g) ?? []).length, 1);
   assert.match(workflow, /environment: matport-vercel-preview-rehearsal/);
+});
+
+test('the future Preview trust rule uses the exact immutable subject', async () => {
+  const docs = await readFile(new URL('../docs/vercel-preview-rehearsal.md', import.meta.url), 'utf8');
+  const subject = 'repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal';
+  assert.ok(docs.includes(`| \`sub\` | \`${subject}\` |`));
+  const rule = JSON.parse(docs.match(/```json\n([\s\S]*?)\n```/)[1]);
+  const [provider] = rule['https://token.actions.githubusercontent.com'];
+  assert.deepEqual(provider.claims.sub, [subject]);
+  assert.deepEqual(provider.to.slugs, ['preview']);
 });
