@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 65ebf0b1d9fe8116fea5e9eea6478cb3be19e4c6
+          ref: bbfb83c701f75b34a26352bb1145e8bb313a4b45
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -77,13 +77,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 65ebf0b1d9fe8116fea5e9eea6478cb3be19e4c6
+          ref: bbfb83c701f75b34a26352bb1145e8bb313a4b45
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 772e30bafec4afb60dc8c835a70ab25e8626a89d
+          ref: 060e94fc677ae00a1b1edc1f324f6dda0394a038
           path: keiko-dojo
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -147,13 +147,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 65ebf0b1d9fe8116fea5e9eea6478cb3be19e4c6
+          ref: bbfb83c701f75b34a26352bb1145e8bb313a4b45
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 772e30bafec4afb60dc8c835a70ab25e8626a89d
+          ref: 060e94fc677ae00a1b1edc1f324f6dda0394a038
           path: keiko-dojo
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -183,13 +183,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/matmetrics
-          ref: 65ebf0b1d9fe8116fea5e9eea6478cb3be19e4c6
+          ref: bbfb83c701f75b34a26352bb1145e8bb313a4b45
           path: matmetrics-source
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: CyanAutomation/keiko-dojo
-          ref: 772e30bafec4afb60dc8c835a70ab25e8626a89d
+          ref: 060e94fc677ae00a1b1edc1f324f6dda0394a038
           path: keiko-dojo-source
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
