@@ -473,3 +473,11 @@ test('requires the verified default domain across the complete project inventory
   assert.equal((await runPreviewRehearsal(accepted.args)).status, 'verified');
   assert.equal(accepted.calls.filter((call) => new URL(call.url).pathname.endsWith('/domains')).length, 2);
 });
+
+test('hosted phases use only the separate rehearsal project credential', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/vercel-preview-rehearsal.yml', import.meta.url), 'utf8');
+  assert.equal(workflow.split('VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}').length - 1, 2);
+  assert.doesNotMatch(workflow, /secrets\.VERCEL_PROJECT_TOKEN\b/);
+  const docs = await readFile(new URL('../docs/vercel-preview-rehearsal.md', import.meta.url), 'utf8');
+  assert.match(docs, /VERCEL_REHEARSAL_PROJECT_TOKEN/);
+});

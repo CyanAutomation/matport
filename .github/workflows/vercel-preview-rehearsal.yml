@@ -116,7 +116,7 @@ jobs:
           VERCEL_BOOTSTRAP_DEPLOYMENT_ID: ${{ inputs.bootstrap_deployment_id }}
           VERCEL_MARKER_DEPLOYMENT_ID: ${{ inputs.marker_deployment_id }}
           VERCEL_MARKER_URL: ${{ inputs.marker_url }}
-          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_PROJECT_TOKEN }}
+          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}
           MATPORT_DISPATCH_SHA: ${{ github.sha }}
         run: node scripts/vercel-preview-rehearsal.mjs
       - name: Run one synthetic Keiko history diagnostic
@@ -131,7 +131,7 @@ jobs:
           VERCEL_MARKER_URL: ${{ inputs.marker_url }}
           VERCEL_APP_DEPLOYMENT_ID: ${{ inputs.app_deployment_id }}
           VERCEL_APP_URL: ${{ inputs.app_url }}
-          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_PROJECT_TOKEN }}
+          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}
           MATPORT_REHEARSAL_EMAIL: ${{ secrets.MATPORT_REHEARSAL_EMAIL }}
           MATPORT_REHEARSAL_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_PASSWORD }}
           MATPORT_REHEARSAL_CANONICAL_ID: ${{ secrets.MATPORT_REHEARSAL_CANONICAL_ID }}
