@@ -26,7 +26,8 @@
     "test:hosted-seed": "node --test scripts/hosted-rehearsal-seed.test.mjs",
     "test:protected-rehearsal-bypass": "node --test scripts/protected-rehearsal-bypass.test.mjs",
     "test:preview-credentials": "node --test scripts/preview-credential-preflight.test.mjs",
-    "test:identity-diagnostics": "node --test scripts/identity-diagnostic-tail.test.mjs scripts/identity-readiness-request.test.mjs",
+    "test:identity-diagnostics": "node --test scripts/identity-diagnostic-tail.test.mjs scripts/identity-readiness-request.test.mjs scripts/identity-ingress-only.test.mjs scripts/identity-ingress-request.test.mjs scripts/identity-credential-file.test.mjs",
+    "test:hosted-identity-gate": "node --test scripts/hosted-identity-gate.test.mjs scripts/hosted-gate-redaction.test.mjs",
     "preflight:preview-credentials": "node scripts/preview-credential-preflight.mjs"
   },
   "dependencies": {
