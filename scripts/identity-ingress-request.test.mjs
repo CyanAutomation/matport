@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { buildIngressConfig, summarizeIngress } from './identity-ingress-request.mjs';
 const worker = 'matport-gate-identity-20261230-2350';
 const probe = 'a'.repeat(32);
@@ -27,4 +29,12 @@ test('requires matching marker and JSON for success, and records marked failures
   assert.equal(summarizeIngress(raw(200, 'tail-ready', good, 'b'.repeat(32)), probe).outcome, 'unexpected_response');
   assert.equal(summarizeIngress(raw(403, 'access-unverified', ''), probe).outcome, 'access_unverified');
   assert.equal(summarizeIngress(raw(500, 'diagnostic-failed', 'private'), probe).outcome, 'diagnostic_failed');
+});
+
+test('direct CLI invocation rejects invalid arguments without sending a request', () => {
+  const script = fileURLToPath(new URL('./identity-ingress-request.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, 'invalid-worker', '--anonymous'], { encoding: 'utf8' });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /^Ingress diagnostic failed safely\.\n$/);
 });

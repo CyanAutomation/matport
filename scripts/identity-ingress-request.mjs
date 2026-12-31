@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { readPrivateJson } from './identity-credential-file.mjs';
 import { buildReadinessConfig } from './identity-readiness-request.mjs';
 
@@ -81,6 +82,6 @@ async function main() {
   if (summary.outcome !== (token === undefined ? 'unmarked_denial' : 'ready')) process.exitCode = 1;
 }
 
-if (import.meta.main) {
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   main().catch(() => { console.error('Ingress diagnostic failed safely.'); process.exitCode = 1; });
 }
