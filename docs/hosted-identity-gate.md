@@ -27,6 +27,36 @@ until the full hosted gate and its evidence have been reviewed.
   12 minutes remaining when the gate starts. The Actions job has a 12-minute
   timeout. Stop if the window or resource scope no longer matches.
 
+### Legacy Worker rate limits
+
+The legacy sign-in handler requires `AUTH_SIGNIN_LIMITER` and
+`AUTH_REGISTRATION_LIMITER`. The isolated Worker configuration must include
+both bindings. A missing binding returns HTTP 503 with
+`AUTH_RATE_LIMIT_UNAVAILABLE` before authentication runs.
+
+After checking the account inventory, choose two distinct namespace IDs
+unused by other Workers. Generate the isolated configuration from the
+nonsecret legacy configuration with the following command. Keep secrets in
+the separate private secrets file used for deployment.
+
+```sh
+node scripts/legacy-worker-rate-limits.mjs configure legacy-base.json legacy-config.json "$SIGNIN_NAMESPACE_ID" "$REGISTRATION_NAMESPACE_ID"
+```
+
+Deploy only the approved exact legacy Worker. Read back its settings from
+`/accounts/{account_id}/workers/scripts/{script_name}/settings` and retain
+only the two bindings' `name`, `type`, `namespace_id` and `simple` fields in
+`legacy-limits.json`. Verify them against the generated configuration before
+dispatching any hosted gate.
+
+```sh
+node scripts/legacy-worker-rate-limits.mjs verify legacy-config.json legacy-limits.json
+```
+
+The verifier rejects missing, duplicate, mismatched or incorrectly typed
+bindings. The namespace inventory check remains an operator step because
+the local generator cannot inspect the Cloudflare account.
+
 ## Sequence
 
 1. Verify the protected marker and exact-host ingress separately. Confirm

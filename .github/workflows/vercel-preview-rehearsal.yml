@@ -71,6 +71,7 @@ jobs:
           scripts/hosted-identity-gate.test.mjs scripts/hosted-gate-redaction.test.mjs
           scripts/identity-ingress-only.test.mjs scripts/identity-ingress-request.test.mjs scripts/identity-credential-file.test.mjs
           scripts/identity-diagnostic-tail.test.mjs scripts/identity-readiness-request.test.mjs
+          scripts/legacy-worker-rate-limits.test.mjs
 
   hosted-preview-rehearsal:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !startsWith(inputs.phase, 'gate-')
