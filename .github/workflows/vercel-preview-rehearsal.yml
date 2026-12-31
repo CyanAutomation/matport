@@ -166,6 +166,18 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify exact dispatch checkout
+        shell: bash
+        env:
+          EXPECTED_DISPATCH_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          actual_sha="$(git rev-parse --verify HEAD)"
+          if [[ "$GITHUB_EVENT_NAME" != 'workflow_dispatch' || "$GITHUB_REF" != 'refs/heads/main' || \
+                "$GITHUB_SHA" != "$EXPECTED_DISPATCH_SHA" || "$actual_sha" != "$EXPECTED_DISPATCH_SHA" ]]; then
+            echo '::error::The protected job must use the exact workflow_dispatch commit from main.'
+            exit 1
+          fi
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: .node-version

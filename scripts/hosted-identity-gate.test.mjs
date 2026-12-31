@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { inspectBrowserPayload, runGateChecks } from './hosted-identity-gate.mjs';
 
@@ -13,6 +14,25 @@ const claims = { iss: 'https://token.actions.githubusercontent.com', aud: 'https
   ref, event_name: 'workflow_dispatch', environment: 'matport-vercel-preview-rehearsal',
   sub: 'repo:CyanAutomation@68898852/matport@1468708278:environment:matport-vercel-preview-rehearsal',
   sha, workflow_sha: sha, iat: 1000, nbf: 1000, exp: 1300 };
+
+test('both protected jobs verify the exact dispatch checkout before running tooling', async () => {
+  const workflow = await readFile(new URL('../.github/workflows/vercel-preview-rehearsal.yml', import.meta.url), 'utf8');
+  const preview = workflow.split('  hosted-preview-rehearsal:\n')[1].split('  isolated-hosted-identity-gate:\n')[0];
+  const gate = workflow.split('  isolated-hosted-identity-gate:\n')[1];
+  const guard = preview.match(/      - name: Verify exact dispatch checkout\n[\s\S]*?(?=      - uses:)/)?.[0];
+  assert.ok(guard, 'preview checkout guard is required');
+  assert.match(guard, /EXPECTED_DISPATCH_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(guard, /git rev-parse --verify HEAD/);
+  assert.match(guard, /GITHUB_EVENT_NAME/);
+  assert.match(guard, /GITHUB_REF/);
+  assert.match(guard, /GITHUB_SHA/);
+  assert.ok(gate.includes(guard), 'gate must use the same checkout guard');
+  const checkout = gate.slice(0, gate.indexOf(guard));
+  assert.match(checkout, /actions\/checkout@[a-f0-9]{40}/);
+  assert.match(checkout, /ref: \$\{\{ github\.sha \}\}/);
+  assert.match(checkout, /persist-credentials: false/);
+  assert.ok(gate.indexOf(guard) < gate.indexOf('actions/setup-node@'));
+});
 
 test('gate scope requires a main dispatch and a short isolated window', async () => {
   const { validateGateWindow } = await import('./hosted-identity-gate.mjs');
