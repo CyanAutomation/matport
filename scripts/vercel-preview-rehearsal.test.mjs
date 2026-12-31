@@ -171,7 +171,7 @@ function fixture({
       assert.equal(headers.get('authorization'), `Bearer ${appToken}`);
       assert.equal(headers.get('cookie'), sessionCookie);
       return response(historyBody, historyStatus, {
-        'x-vercel-id': 'sfo1::safe-correlation-id', 'cf-ray': '0123456789abcdef-SJC',
+        'x-vercel-id': 'pdx1::iad1::jfnnk-1798672033674-38fa13ff3a08', 'cf-ray': '0123456789abcdef-SJC',
       });
     }
     if (url.pathname === '/api/auth/sign-out') {
@@ -254,7 +254,7 @@ test('history phase performs a synthetic sign-in and exactly one Keiko history r
   assert.deepEqual(result, {
     phase: 'history', status: 'verified', anonymousStatus: 302,
     historyStatus: 200, historySessions: 1,
-    correlation: { vercelRequestId: 'sfo1::safe-correlation-id', cloudflareRayId: '0123456789abcdef-SJC' },
+    correlation: { vercelRequestId: 'pdx1::iad1::jfnnk-1798672033674-38fa13ff3a08', cloudflareRayId: '0123456789abcdef-SJC' },
   });
   assert.equal(f.historyCalls, 1, 'an uncertain history outcome must never be retried');
   assert.equal(f.calls.filter((call) => new URL(call.url).pathname === '/api/auth/sign-out').length, 1);
@@ -268,7 +268,7 @@ test('a 503 remains unattributed, is reported without body, and is never retried
     assert.equal(error.code, 'history_unattributed');
     assert.deepEqual(error.evidence, {
       phase: 'history', status: 503,
-      correlation: { vercelRequestId: 'sfo1::safe-correlation-id', cloudflareRayId: '0123456789abcdef-SJC' },
+      correlation: { vercelRequestId: 'pdx1::iad1::jfnnk-1798672033674-38fa13ff3a08', cloudflareRayId: '0123456789abcdef-SJC' },
     });
     assert.equal(String(error).includes('private upstream detail'), false);
     return true;
@@ -416,7 +416,7 @@ test('workflow permissions and dispatch restrictions keep the hosted job off pul
   assert.match(workflow, /if: github\.event_name == 'workflow_dispatch' && github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /environment: matport-vercel-preview-rehearsal/);
   assert.match(workflow, /needs: offline-contract/);
-  assert.equal((workflow.match(/id-token: write/g) ?? []).length, 1, 'only the protected job may request runner OIDC');
+  assert.equal((workflow.match(/id-token: write/g) ?? []).length, 2, 'only protected jobs may request runner OIDC');
   assert.match(workflow, /marker_deployment_id:/);
   assert.match(workflow, /description: Exact isolated project name \(matport-gate-YYYYMMDD-HHMM\)/);
   assert.match(docs, /Name the isolated project exactly `matport-gate-YYYYMMDD-HHMM`/);
@@ -492,7 +492,7 @@ test('requires the verified default domain across the complete project inventory
 
 test('hosted phases use only the separate rehearsal project credential', async () => {
   const workflow = await readFile(new URL('../.github/workflows/vercel-preview-rehearsal.yml', import.meta.url), 'utf8');
-  assert.equal(workflow.split('VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}').length - 1, 2);
+  assert.equal(workflow.split('VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}').length - 1, 3);
   assert.doesNotMatch(workflow, /secrets\.VERCEL_PROJECT_TOKEN\b/);
   const docs = await readFile(new URL('../docs/vercel-preview-rehearsal.md', import.meta.url), 'utf8');
   assert.match(docs, /VERCEL_REHEARSAL_PROJECT_TOKEN/);

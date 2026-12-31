@@ -6,6 +6,7 @@ const workerPattern = /^matport-gate-identity-\d{8}-\d{4}$/;
 const probePattern = /^[a-f0-9]{32}$/;
 const rayPattern = /^[a-f0-9]{16}$/;
 const kinds = new Set(['type_error', 'range_error', 'error', 'unknown']);
+const ingressReasons = new Set(['verified', 'missing_context', 'audience_mismatch', 'missing_assertion']);
 const outcomes = new Map([['Ok', 'ok'], ['Exception Thrown', 'exception'], ['Canceled', 'canceled'],
   ['Exceeded CPU Limit', 'cpu_limit'], ['Exceeded Memory Limit', 'memory_limit'], ['Unknown', 'unknown']]);
 
@@ -42,6 +43,26 @@ function structuredEvent(line) {
       !probePattern.test(value.probe) || !rayPattern.test(value.ray) ||
       !['ready', 'health'].includes(value.stage)) return null;
   const common = { event: value.event, probe: value.probe, ray: value.ray, stage: value.stage };
+  return ingressEvent(value, common) ?? probeEvent(value, common);
+}
+
+function ingressEvent(value, common) {
+  if (value.stage !== 'ready') return null;
+  if (value.event === 'identity_ingress_exception') return kinds.has(value.reason) ? { ...common, reason: value.reason } : null;
+  if (!ingressReasons.has(value.reason)) return null;
+  if (value.event === 'identity_ingress_entry') return { ...common, reason: value.reason };
+  if (value.event === 'identity_ingress_result') return ingressResult(value, common);
+  return null;
+}
+
+function ingressResult(value, common) {
+  if (Number.isInteger(value.status) && value.status >= 100 && value.status <= 599) {
+    return { ...common, status: value.status, reason: value.reason };
+  }
+  return null;
+}
+
+function probeEvent(value, common) {
   if (value.event === 'identity_probe_exception' && kinds.has(value.kind)) return { ...common, kind: value.kind };
   return accessEvent(value, common);
 }

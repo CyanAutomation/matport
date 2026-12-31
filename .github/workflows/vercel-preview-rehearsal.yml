@@ -9,7 +9,7 @@ on:
         description: Verify GitHub OIDC, the inert Preview marker, or the single Keiko history diagnostic
         required: true
         type: choice
-        options: [oidc-only, marker, history]
+        options: [oidc-only, marker, history, gate-pilot, gate-rollback, gate-legacy-write]
       project_id:
         description: Exact isolated Vercel project ID
         required: false
@@ -43,6 +43,11 @@ on:
         required: false
         type: string
 
+      gate_expires_at:
+        description: UTC expiry for the separately approved isolated gate window
+        required: false
+        type: string
+
 permissions:
   contents: read
 
@@ -61,10 +66,14 @@ jobs:
         with:
           node-version-file: .node-version
       - name: Run offline client and workflow contract tests
-        run: node --test scripts/vercel-preview-rehearsal.test.mjs scripts/github-oidc-diagnostic.test.mjs
+        run: >-
+          node --test scripts/vercel-preview-rehearsal.test.mjs scripts/github-oidc-diagnostic.test.mjs
+          scripts/hosted-identity-gate.test.mjs scripts/hosted-gate-redaction.test.mjs
+          scripts/identity-ingress-only.test.mjs scripts/identity-ingress-request.test.mjs scripts/identity-credential-file.test.mjs
+          scripts/identity-diagnostic-tail.test.mjs scripts/identity-readiness-request.test.mjs
 
   hosted-preview-rehearsal:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !startsWith(inputs.phase, 'gate-')
     needs: offline-contract
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -138,3 +147,49 @@ jobs:
           MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN: ${{ secrets.MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN }}
           MATPORT_DISPATCH_SHA: ${{ github.sha }}
         run: node scripts/vercel-preview-rehearsal.mjs
+
+  isolated-hosted-identity-gate:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && startsWith(inputs.phase, 'gate-')
+    needs: offline-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: matport-vercel-preview-rehearsal
+    concurrency:
+      group: matport-isolated-hosted-identity-gate
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: .node-version
+      - name: Install pinned browser tooling
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run isolated synthetic gate
+        env:
+          MATPORT_GATE_PHASE: ${{ inputs.phase == 'gate-pilot' && 'pilot' || inputs.phase == 'gate-rollback' && 'rollback' || 'legacy-write' }}
+          MATPORT_GATE_EXPIRES_AT: ${{ inputs.gate_expires_at }}
+          VERCEL_PROJECT_ID: ${{ inputs.project_id }}
+          VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
+          VERCEL_TEAM_ID: ${{ inputs.team_id }}
+          VERCEL_BOOTSTRAP_DEPLOYMENT_ID: ${{ inputs.bootstrap_deployment_id }}
+          VERCEL_MARKER_DEPLOYMENT_ID: ${{ inputs.marker_deployment_id }}
+          VERCEL_MARKER_URL: ${{ inputs.marker_url }}
+          VERCEL_APP_DEPLOYMENT_ID: ${{ inputs.app_deployment_id }}
+          VERCEL_APP_URL: ${{ inputs.app_url }}
+          VERCEL_PROJECT_TOKEN: ${{ secrets.VERCEL_REHEARSAL_PROJECT_TOKEN }}
+          MATPORT_REHEARSAL_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_PASSWORD }}
+          MATPORT_REHEARSAL_CANONICAL_ID: ${{ secrets.MATPORT_REHEARSAL_CANONICAL_ID }}
+          MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN: ${{ secrets.MATMETRICS_LEGACY_HISTORY_OPERATOR_TOKEN }}
+          MATPORT_REHEARSAL_CANARY_PASSWORD: ${{ secrets.MATPORT_REHEARSAL_CANARY_PASSWORD }}
+          MATPORT_REHEARSAL_INBOX_TOKEN: ${{ secrets.MATPORT_REHEARSAL_INBOX_TOKEN }}
+          MATPORT_REHEARSAL_ACCESS_CLIENT_ID: ${{ secrets.MATPORT_REHEARSAL_ACCESS_CLIENT_ID }}
+          MATPORT_REHEARSAL_ACCESS_CLIENT_SECRET: ${{ secrets.MATPORT_REHEARSAL_ACCESS_CLIENT_SECRET }}
+        run: node scripts/hosted-identity-gate.mjs

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { lstat, readFile } from 'node:fs/promises';
+import { readPrivateJson } from './identity-credential-file.mjs';
 
 const workerPattern = /^matport-gate-identity-\d{8}-\d{4}$/;
 const probePattern = /^[a-f0-9]{32}$/;
@@ -48,16 +48,10 @@ function matchesReadyBody({ headers, body }, probe) {
   } catch { return false; }
 }
 
-async function readOperatorToken(file) {
-  const stat = await lstat(file);
-  if (!stat.isFile() || (stat.mode & 0o077) !== 0 || stat.uid !== process.getuid()) throw new Error('Unsafe credential file');
-  return JSON.parse(await readFile(file, 'utf8'));
-}
-
 async function main() {
   const [worker, file, ...extra] = process.argv.slice(2);
   if (!workerPattern.test(worker ?? '') || !file || extra.length) throw new Error('Invalid arguments');
-  const token = await readOperatorToken(file);
+  const token = await readPrivateJson(file);
   const probe = randomBytes(16).toString('hex');
   // Exactly one request, no redirects or retries. Credentials never enter argv.
   const result = spawnSync('curl', ['-q', '--silent', '--show-error', '--max-time', '15', '--no-location',

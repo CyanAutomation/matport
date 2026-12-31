@@ -70,9 +70,9 @@ test('reports fixed redacted failure categories for acquisition and claim failur
 
 test('workflow keeps the diagnostic in the same main-only protected job without hosted credentials', async () => {
   const workflow = await readFile(new URL('../.github/workflows/vercel-preview-rehearsal.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /options: \[oidc-only, marker, history\]/);
+  assert.match(workflow, /options: \[oidc-only, marker, history, gate-pilot, gate-rollback, gate-legacy-write\]/);
   assert.match(workflow, /if: inputs\.phase == 'oidc-only'[\s\S]*?run: node scripts\/github-oidc-diagnostic\.mjs/);
-  assert.equal((workflow.match(/id-token: write/g) ?? []).length, 1);
+  assert.equal((workflow.match(/id-token: write/g) ?? []).length, 2);
   assert.match(workflow, /environment: matport-vercel-preview-rehearsal/);
 });
 

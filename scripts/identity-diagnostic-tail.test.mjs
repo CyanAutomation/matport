@@ -20,3 +20,12 @@ test('recognizes connection state without exposing arbitrary output', () => {
   assert.deepEqual(summarizeTailLine(`Reconnected to ${worker}.`, worker), { event: 'tail_reconnected' });
   assert.equal(summarizeTailLine('secret stack line', worker), null);
 });
+test('captures fixed ingress reasons and drops arbitrary error text', () => {
+  const base = { event: 'identity_ingress_result', probe, ray: '0123456789abcdef',
+    stage: 'ready', status: 403, reason: 'missing_context', message: 'private' };
+  const line = '  (log) ' + JSON.stringify(base);
+  assert.deepEqual(summarizeTailLine(line, worker), {
+    event: base.event, probe, ray: base.ray, stage: 'ready', status: 403, reason: 'missing_context',
+  });
+  assert.equal(summarizeTailLine('  (log) ' + JSON.stringify({ ...base, reason: 'private' }), worker), null);
+});

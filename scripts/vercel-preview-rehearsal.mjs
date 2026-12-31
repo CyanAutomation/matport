@@ -65,7 +65,7 @@ function parsePreviewTarget(value, projectName) {
   return target;
 }
 
-function validateScope(scope, phase) {
+export function validateScope(scope, phase) {
   if (!isRecord(scope)) fail('invalid_scope');
   const ids = [
     [scope.projectId, /^prj_[A-Za-z0-9]+$/],
@@ -223,7 +223,7 @@ function verifyProjectMetadata(project, scope) {
       project.link || project.gitRepository || !hasRequiredProtection(project)) fail('deployment_scope_mismatch');
 }
 
-async function verifyVercelReadback({ fetchImpl, vercelProjectToken, scope, phase }) {
+export async function verifyVercelReadback({ fetchImpl, vercelProjectToken, scope, phase }) {
   if (typeof vercelProjectToken !== 'string' || vercelProjectToken.length < 16 || vercelProjectToken.length > 4096) {
     fail('vercel_project_token_missing');
   }
@@ -236,15 +236,32 @@ async function verifyVercelReadback({ fetchImpl, vercelProjectToken, scope, phas
   if (phase === 'history') await verifyDeployment(getJson, scope, scope.appDeploymentId, null, scope.appUrl);
 }
 
-function safeCorrelation(response) {
+function sanitizeCorrelation(values) {
+  const match = (value, pattern) => typeof value === 'string' && pattern.test(value) ? value : null;
+  return {
+    vercelRequestId: match(values?.vercelRequestId, /^[a-z]{3}\d::(?:[a-z]{3}\d::)?[a-z0-9]{4,16}-\d{13}-[a-f0-9]{12}$/),
+    cloudflareRayId: match(values?.cloudflareRayId, /^[a-f0-9]{16}(?:-[A-Z]+)?$/),
+  };
+}
+
+export function safeCorrelation(response) {
   const read = (name, pattern) => {
     const value = response.headers.get(name);
-    return typeof value === 'string' && value.length <= 128 && pattern.test(value) ? value : null;
+    return typeof value === 'string' && pattern.test(value) ? value : null;
   };
-  return {
-    vercelRequestId: read('x-vercel-id', /^[A-Za-z0-9._:-]{1,128}$/),
-    cloudflareRayId: read('cf-ray', /^[A-Za-z0-9-]{8,64}$/),
-  };
+  return sanitizeCorrelation({
+    vercelRequestId: read('x-vercel-id', /^[a-z0-9:-]{1,80}$/),
+    cloudflareRayId: read('cf-ray', /^[a-f0-9A-Z-]{1,32}$/),
+  });
+}
+
+function failHttp(code, response) {
+  const correlation = safeCorrelation(response);
+  const httpStatus = response.status;
+  fail(code, {
+    ...(Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599 ? { httpStatus } : {}),
+    ...(Object.values(correlation).some(Boolean) ? { correlation } : {}),
+  });
 }
 
 async function previewFetch(fetchImpl, origin, pathname, init, authenticated) {
@@ -303,7 +320,7 @@ async function startSyntheticSession({ fetchImpl, origin, common, pilotEmail, pi
     headers: { ...common, 'content-type': 'application/json', accept: 'application/json' },
     body: JSON.stringify({ identifier: pilotEmail }),
   }, true);
-  if (handoff.status !== 200) fail('auth_route_selection_failed');
+  if (handoff.status !== 200) failHttp('auth_route_selection_failed', handoff);
   let routeCookie;
   try {
     routeCookie = privateHostCookie(handoff, [ROUTE_COOKIE_NAME], 'auth_route_selection_failed');
@@ -320,7 +337,7 @@ async function startSyntheticSession({ fetchImpl, origin, common, pilotEmail, pi
   } catch {
     fail('session_reconcile_required');
   }
-  if (login.status !== 200) fail('synthetic_sign_in_failed');
+  if (login.status !== 200) failHttp('synthetic_sign_in_failed', login);
   try {
     return privateHostCookie(login, SESSION_COOKIE_NAMES, 'session_reconcile_required');
   } catch {
@@ -332,7 +349,7 @@ async function getAppToken({ fetchImpl, origin, common, cookie, expectedUserId, 
   const response = await previewFetch(fetchImpl, origin, '/api/auth/token', {
     method: 'GET', headers: { ...common, cookie, accept: 'application/json' },
   }, true);
-  if (response.status !== 200) fail('app_token_unavailable');
+  if (response.status !== 200) failHttp('app_token_unavailable', response);
   const body = await readJson(response, MAX_APP_BODY_BYTES);
   if (!isRecord(body) || typeof body.token !== 'string') fail('app_token_unavailable');
   verifyAppToken(body.token, expectedUserId, now);
@@ -394,7 +411,7 @@ async function requestHistoryReadiness({ fetchImpl, origin, oidcToken, readiness
 async function checkHistoryReadiness(options) {
   validateReadinessToken(options.readinessToken);
   const response = await requestHistoryReadiness(options);
-  if (response.status !== 200) fail('history_readiness_http_failed', { httpStatus: response.status });
+  if (response.status !== 200) failHttp('history_readiness_http_failed', response);
   let body;
   try {
     body = await readJson(response, MAX_APP_BODY_BYTES);
@@ -532,15 +549,26 @@ function cliErrorCode(error) {
   return allowed.has(error?.code) ? error.code : 'procedure_failed';
 }
 
-function formatCliFailure(error) {
+function validHttpStatus(value) {
+  return Number.isInteger(value) && value >= 100 && value <= 599;
+}
+
+function historyFailure(error, reason, cleanup) {
+  const status = error?.evidence?.status;
+  return { phase: 'history', status: 'blocked',
+    reason: reason === 'history_unattributed' ? 'unattributed' : reason,
+    ...(validHttpStatus(status) ? { httpStatus: status } : {}),
+    correlation: sanitizeCorrelation(error?.evidence?.correlation), ...cleanup };
+}
+
+export function formatCliFailure(error) {
   const reason = cliErrorCode(error);
   const httpStatus = error?.evidence?.httpStatus;
-  const safeHttpStatus = Number.isInteger(httpStatus) && httpStatus >= 100 && httpStatus <= 599
-    ? { httpStatus } : {};
   const cleanup = error?.cleanupFailed === true ? { cleanupFailed: true } : {};
-  return reason === 'history_unattributed'
-    ? { phase: 'history', status: 'blocked', reason: 'unattributed', ...error.evidence, ...cleanup }
-    : { status: 'blocked', reason, ...safeHttpStatus, ...cleanup };
+  if (['history_unattributed', 'history_request_failed'].includes(reason)) return historyFailure(error, reason, cleanup);
+  const correlation = sanitizeCorrelation(error?.evidence?.correlation);
+  return { status: 'blocked', reason, ...(validHttpStatus(httpStatus) ? { httpStatus } : {}),
+    ...(Object.values(correlation).some(Boolean) ? { correlation } : {}), ...cleanup };
 }
 
 async function main() {
