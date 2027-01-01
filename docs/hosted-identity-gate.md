@@ -109,3 +109,57 @@ helper sends credentials to curl on stdin, disables redirects and retries, and
 emits only bounded evidence. The Worker source is
 `rehearsal/identity-ingress-only.mjs` and rejects other hosts, routes,
 environments, database bindings and expired windows.
+
+## Single pilot preparation
+
+The proposed resource lifetime is exactly 60 minutes from the UTC minute in
+the isolated project name. For `gate-pilot`, supply
+`pilot_resource_expires_at` and the separate `gate_expires_at`. The existing
+activation guard remains at most 30 minutes and requires 12 minutes remaining
+at dispatch. The resource guard reserves at least 15 minutes after activation
+for failure investigation and cleanup. Neither deadline deletes resources.
+An operator must own teardown and verify it before the resource deadline.
+The inbox credential remains limited to ten minutes from issue.
+
+Use the exact reviewed MatMetrics revision containing the named Preview guard,
+redacted readiness diagnostics and scoped legacy origin configuration.
+The old CI pin `bbfb83c701f75b34a26352bb1145e8bb313a4b45` predates that
+guard. A local CI pin does not select the deployed Preview source. Record the
+actual deployment's Git SHA and verify it independently before dispatch.
+Build the legacy shared-app bundle from the reviewed source with
+`npm --prefix workers/matmetrics-auth run rehearsal:build -- --shared-app`.
+
+Before dispatch, read back the exact immutable Preview deployment, project,
+team, target and empty alias list. Verify exact-host Access policies for all
+four Workers, anonymous denial and correlated authorized ingress. Use
+separate scoped service credentials for the operator, app server and Keiko
+JWKS reader. Keep all credential values private. Do not use production
+origins or bindings.
+
+For the four Worker settings readbacks, retain only names, types, D1 IDs and
+limiter metadata. Supply the sanitized records to
+`node scripts/isolated-worker-bindings.mjs <metadata.json>`. Its input has
+`run`, `databases` (identity, app, keiko), `namespaces` (signIn, registration,
+sessionRead, sessionWrite, backupWrite), and `workers` (identity, legacy, data,
+keiko), each with its exact name and bindings. The app D1 is shared only by
+legacy and data. The three D1 IDs and five limiter namespaces must be
+distinct, and the namespaces must be unused by other Workers. Confirm that
+separately against complete account inventory. The checker does not establish
+resource ownership, secret equality or Access policy correctness.
+
+Enable the existing redacted readiness diagnostics only in the isolated
+Preview, with a separate expiry within 30 minutes. The operator token binding
+and protected workflow secret must match privately. A 404 remains opaque.
+Correlate the safe Vercel request ID with a fixed server category while the
+diagnostic window is active. If there is no correlated log, the source of the
+404 remains unknown. Never trust forwarded headers to relax the origin guard.
+
+After separately approved setup, verify migrations once, two seed replays,
+and exact 1/1/1/1 mappings. Run `gate-pilot` once only. Require readiness,
+synthetic sign-in and legacy history, preferences and Keiko continuity,
+single-use recovery and prior-session revocation, and browser token audit.
+Stop on the first failure. Preserve only safe evidence, sign out synthetic
+sessions, remove the exact isolated resources and temporary bindings, revoke
+scoped credentials, and verify absence and unchanged production separately.
+Rollback, legacy-write, physical iPhone and live-account pilots each require
+separate approval.
