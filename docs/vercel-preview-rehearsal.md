@@ -191,7 +191,7 @@ is a static inert response. For a separately approved isolated project only:
    Missing or ambiguous evidence blocks all remaining provisioning.
 6. After that correlation and a separate approval for the full synthetic
    rehearsal, deploy the approved pinned MatMetrics source
-   `bbfb83c701f75b34a26352bb1145e8bb313a4b45` as a third deployment in the
+   `45f6df019b3441a4bfb0a237a0fe4e868ccca73d` (#1054) as a third deployment in the
    same isolated project. Read back its project ID, `READY` state,
    `target: null`, exact immutable generated Preview URL and empty alias list.
    This app Preview is a different deployment from the static marker Preview.

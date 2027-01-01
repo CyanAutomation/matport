@@ -17,18 +17,20 @@ The post-split MatMetrics D1 has no Better Auth `user` table and no cross-databa
 
 ### One-account gate candidate
 
-The current exact route rehearsal passed on these local implementation refs:
+The one-account route rehearsal uses these pinned cross-repository inputs. The
+MatPort revision is the checked-out branch `HEAD`, supplied to the runner as
+`MATPORT_REHEARSAL_REVISION`; this preparation starts from MatPort #60.
 
-| Repository | Exact tested ref | Relationship to reviewed main |
+| Repository | Revision used | Relationship to reviewed main |
 | --- | --- | --- |
-| MatPort | `d4145706fe39e6c0463d27555842c6b598a91287` | Current main (#34 merged) |
-| MatMetrics | `7cf5a59c401d7293696664037048e23c2e0449cc` | Current main (#1040 merged, including #1038 and #1039) |
-| Keiko Dojo | `1be8c9528ed48769765886f292d4f473191c1636` | Current main (#98 merged) |
+| MatPort | Checked-out `HEAD` | Branch under test, based on `4bc7cd8cab10ce96514d6609060bb298157bfd84` (#60) |
+| MatMetrics | `45f6df019b3441a4bfb0a237a0fe4e868ccca73d` | Reviewed main (#1054 merged) |
+| Keiko Dojo | `060e94fc677ae00a1b1edc1f324f6dda0394a038` | Reviewed main (#104 merged) |
 
-These are the exact current main refs for the refreshed local route rehearsal.
-MatPort #35, MatMetrics #1038, and Keiko #98 are merged. Keiko's code retains
-the alternate-issuer rejection and adds the approved pilot issuer pair.
-MatMetrics adds the approved handoff, exact verifier pairs and isolated legacy history fixture. The browser
+The runner rejects MatMetrics or Keiko checkouts that do not match these exact
+pins. Keiko retains alternate-issuer rejection and the approved pilot issuer
+pair. MatMetrics #1054 adds the named Preview guard, bounded redacted history
+readiness diagnostics and scoped legacy origin configuration. The browser
 fixture uses the ordinary same-origin sign-in route and server-side handoff;
 it does not explicitly select the candidate Worker.
 
@@ -56,7 +58,7 @@ MATMETRICS_CHECKOUT=../matmetrics npm run test:identity-split
 
 The test creates uniquely named legacy MatMetrics, MatPort identity, and MatMetrics app D1s under a temporary directory. It deletes their state in a `finally` block. Do not remove `--local` or add `--remote` when changing this harness.
 
-The earlier three-D1 split baseline used the following pinned revisions:
+The earlier three-D1 split baseline used these historical revisions:
 
 | Repository | Revision | Required runtime |
 | --- | --- | --- |
@@ -64,7 +66,7 @@ The earlier three-D1 split baseline used the following pinned revisions:
 | MatMetrics | `56710506e643c295f0d67c1485b18b81e8808295` | Node 26 |
 | Keiko Dojo | `e55e7a145de974456edf9bf1241a8d34dddc7b36` | Node 26 |
 
-Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26. The historical split baseline used MatPort `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` on `codex/local-recovery-rehearsal`; the current route regression uses the exact pins stated above and binds the revision guard to the local MatPort checkout:
+Install each checkout's locked dependencies, then run from the MatMetrics checkout with Node 26. The historical split baseline used MatPort `f64b2b430f2baf8406304d5000dc155e5bb3f8cf` on `codex/local-recovery-rehearsal`; the current route regression uses the exact MatMetrics and Keiko pins in the One-account gate candidate table above and binds its revision guard to the local MatPort checkout:
 
 ```sh
 cd matport && npm ci
