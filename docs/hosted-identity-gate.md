@@ -121,11 +121,11 @@ for failure investigation and cleanup. Neither deadline deletes resources.
 An operator must own teardown and verify it before the resource deadline.
 The inbox credential remains limited to ten minutes from issue.
 
-Use the exact reviewed MatMetrics revision containing the named Preview guard,
-redacted readiness diagnostics and scoped legacy origin configuration.
-The old CI pin `bbfb83c701f75b34a26352bb1145e8bb313a4b45` predates that
-guard. A local CI pin does not select the deployed Preview source. Record the
-actual deployment's Git SHA and verify it independently before dispatch.
+Use the exact reviewed MatMetrics revision `45f6df019b3441a4bfb0a237a0fe4e868ccca73d`
+(#1054), which contains the named Preview guard, redacted readiness
+diagnostics and scoped legacy origin configuration. A local CI pin does not
+select the deployed Preview source. Record the actual deployment's Git SHA
+and verify it independently before dispatch.
 Build the legacy shared-app bundle from the reviewed source with
 `npm --prefix workers/matmetrics-auth run rehearsal:build -- --shared-app`.
 

@@ -31,7 +31,7 @@ before(async () => {
   const source = process.env.MATMETRICS_CHECKOUT;
   assert.ok(source, 'MATMETRICS_CHECKOUT is required');
   const git = args => execFileSync('git', args, { cwd: source, encoding: 'utf8' }).trim();
-  assert.equal(git(['rev-parse', 'HEAD']), 'bbfb83c701f75b34a26352bb1145e8bb313a4b45', 'MatMetrics source revision must match the reviewed pin');
+  assert.equal(git(['rev-parse', 'HEAD']), '45f6df019b3441a4bfb0a237a0fe4e868ccca73d', 'MatMetrics source revision must match the reviewed pin');
   assert.equal(git(['status', '--porcelain', '--untracked-files=normal']), '', 'MatMetrics checkout must be clean');
   fixture = await startAuthPasskeyFixture();
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
@@ -227,7 +227,9 @@ async function goToApp(page) {
   const state = await page.evaluate(() => ({ origin: location.origin, secure: isSecureContext }));
   assert.equal(state.origin, APP_ORIGIN, 'browser uses the configured MatMetrics origin');
   assert.equal(state.secure, true, 'configured MatMetrics origin is a secure WebAuthn context');
-  await page.waitForTimeout(1_000);
+  await page.locator('button[aria-label="Open account menu"]')
+    .waitFor({ state: 'visible', timeout: 15_000 })
+    .catch(() => {});
   const ui = await page.evaluate(() => ({
     loading: document.body.innerText.includes('Loading your workspace...'),
     hasMain: Boolean(document.querySelector('main')),
