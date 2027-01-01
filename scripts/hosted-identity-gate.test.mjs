@@ -182,3 +182,21 @@ test('reports only an allowlisted route for a failed gate request', async () => 
   assert.equal(formatGateFailure(failure).route, '/api/sessions/list');
   assert.doesNotMatch(JSON.stringify(formatGateFailure(failure)), /private-secret/);
 });
+
+test('pilot resource guard bounds the total lifetime and reserves cleanup time', async () => {
+  const { validatePilotResourceWindow } = await import('./hosted-identity-gate.mjs');
+  const now = Date.parse('2026-12-30T23:55:00Z');
+  const env = { GITHUB_REF: 'refs/heads/main', GITHUB_EVENT_NAME: 'workflow_dispatch',
+    GITHUB_SHA: 'a'.repeat(40), VERCEL_PROJECT_NAME: 'matport-gate-20261230-2350',
+    MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:15:00Z',
+    MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:50:00Z' };
+  assert.equal(validatePilotResourceWindow(env, now), '20261230-2350');
+  for (const patch of [
+    { MATPORT_PILOT_RESOURCE_EXPIRES_AT: undefined },
+    { MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:51:00Z' },
+    { MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:25:00Z' },
+    { MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:40:00Z' },
+    { GITHUB_REF: 'refs/heads/other' },
+  ]) assert.throws(() => validatePilotResourceWindow({ ...env, ...patch }, now));
+  assert.throws(() => validatePilotResourceWindow(env, Date.parse('2026-12-31T00:05:01Z')));
+});

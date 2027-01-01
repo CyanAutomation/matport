@@ -10,11 +10,13 @@ const ROUTES = new Map([
   ['/api/auth/update-user', 'POST'], ['/api/auth/request-password-reset', 'POST'],
   ['/api/auth/reset-password', 'POST'], ['/api/preferences', 'GET|PUT'], ['/api/sessions/list', 'GET'],
 ]);
+const READINESS_ROUTE = '/api/internal/legacy-history-rehearsal/ready';
+const reportableRoute = route => ROUTES.has(route) || route === READINESS_ROUTE;
 class GateFailure extends Error {
   constructor(code, response) {
     super(code);
     this.code = code;
-    if (ROUTES.has(response?.route)) this.route = response.route;
+    if (reportableRoute(response?.route)) this.route = response.route;
     if (response && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599) {
       this.httpStatus = response.status;
       try { this.correlation = safeCorrelation({ headers: new Headers(response.headers ?? {}) }); } catch {}
@@ -44,6 +46,21 @@ export function validateGateWindow(env, now = Date.now()) {
     now >= start && end - now >= 12 * 60 * 1000 && end - start <= 30 * 60 * 1000, 'invalid_scope');
   return `${y}${m}${d}-${h}${min}`;
 }
+// The resource deadline bounds staging and cleanup. The existing activation
+// window remains capped at 30 minutes by validateGateWindow.
+export function validatePilotResourceWindow(env, now = Date.now()) {
+  const stamp = validateGateWindow(env, now);
+  const start = Date.parse(`${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:00Z`);
+  const text = env.MATPORT_PILOT_RESOURCE_EXPIRES_AT ?? '';
+  const deadline = Date.parse(text);
+  const activationEnd = Date.parse(env.MATPORT_GATE_EXPIRES_AT);
+  requireThat(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(text) &&
+    Number.isFinite(deadline) && new Date(deadline).toISOString().replace('.000Z', 'Z') === text &&
+    deadline - start === 60 * 60_000 && deadline - activationEnd >= 15 * 60_000 &&
+    deadline - now >= 15 * 60_000, 'invalid_scope');
+  return stamp;
+}
+
 export function inspectBrowserPayload(response) {
   const value = response.body + '\n' + JSON.stringify(response.headers ?? {});
   requireThat(value.length <= 65536 && !/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/.test(value) &&
@@ -321,7 +338,7 @@ export function formatGateFailure(error) {
   const known = error instanceof GateFailure;
   const code = known && /^[a-z_]{1,64}$/.test(error.code) ? error.code : 'gate_failed';
   const result = { status: 'blocked', reason: code };
-  if (known && ROUTES.has(error.route)) result.route = error.route;
+  if (known && reportableRoute(error.route)) result.route = error.route;
   if (known && Number.isInteger(error.httpStatus) && error.httpStatus >= 100 && error.httpStatus <= 599) {
     result.httpStatus = error.httpStatus;
     if (error.correlation) result.correlation = safeCorrelation({ headers: new Headers({
@@ -335,7 +352,7 @@ export function formatGateFailure(error) {
 
 async function gatePreflight() {
   const e = process.env;
-  const stamp = validateGateWindow(e);
+  const stamp = e.MATPORT_GATE_PHASE === 'pilot' ? validatePilotResourceWindow(e) : validateGateWindow(e);
   validateGateCredentials(e);
   const scope = { projectId: e.VERCEL_PROJECT_ID, projectName: e.VERCEL_PROJECT_NAME,
     teamId: e.VERCEL_TEAM_ID, bootstrapDeploymentId: e.VERCEL_BOOTSTRAP_DEPLOYMENT_ID,
@@ -362,15 +379,30 @@ async function checkAnonymous(origin) {
   requireThat(denied, 'anonymous_not_denied');
 }
 
-async function checkReady(origin, oidc, token) {
-  const ready = await fetch(origin + '/api/internal/legacy-history-rehearsal/ready', {
-    redirect: 'error', signal: AbortSignal.timeout(20000), headers: {
-      'x-vercel-trusted-oidc-idp-token': oidc,
-      authorization: 'Bearer ' + token, accept: 'application/json' },
-  });
-  if (ready.status !== 200) fail('history_not_ready', ready);
-  const readiness = await readJson(ready, 65536);
-  requireThat(readiness?.ready === true && Object.keys(readiness).length === 1, 'history_not_ready');
+export async function checkReady(origin, oidc, token, send = fetch) {
+  let ready;
+  try {
+    ready = await send(origin + READINESS_ROUTE, {
+      redirect: 'error', signal: AbortSignal.timeout(20000), headers: {
+        'x-vercel-trusted-oidc-idp-token': oidc,
+        authorization: 'Bearer ' + token, accept: 'application/json',
+      },
+    });
+  } catch {
+    fail('history_transport_failed');
+  }
+  const evidence = { route: READINESS_ROUTE, status: ready.status, headers: ready.headers };
+  if (ready.status !== 200) {
+    const code = ready.status === 404 ? 'history_not_ready'
+      : ready.status === 503 ? 'history_unavailable' : 'history_http_failed';
+    fail(code, evidence);
+  }
+  let readiness;
+  try { readiness = await readJson(ready, 65536); }
+  catch { fail('history_response_invalid', evidence); }
+  if (!readiness || readiness.ready !== true || Object.keys(readiness).length !== 1) {
+    fail('history_response_invalid', evidence);
+  }
 }
 
 async function main() {

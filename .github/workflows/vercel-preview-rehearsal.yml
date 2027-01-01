@@ -43,6 +43,10 @@ on:
         required: false
         type: string
 
+      pilot_resource_expires_at:
+        description: Exact 60-minute resource deadline for gate-pilot, including cleanup reserve
+        required: false
+        type: string
       gate_expires_at:
         description: UTC expiry for the separately approved isolated gate window
         required: false
@@ -71,7 +75,7 @@ jobs:
           scripts/hosted-identity-gate.test.mjs scripts/hosted-gate-redaction.test.mjs
           scripts/identity-ingress-only.test.mjs scripts/identity-ingress-request.test.mjs scripts/identity-credential-file.test.mjs
           scripts/identity-diagnostic-tail.test.mjs scripts/identity-readiness-request.test.mjs
-          scripts/legacy-worker-rate-limits.test.mjs
+          scripts/legacy-worker-rate-limits.test.mjs scripts/isolated-worker-bindings.test.mjs
 
   hosted-preview-rehearsal:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && !startsWith(inputs.phase, 'gate-')
@@ -189,6 +193,7 @@ jobs:
         env:
           MATPORT_GATE_PHASE: ${{ inputs.phase == 'gate-pilot' && 'pilot' || inputs.phase == 'gate-rollback' && 'rollback' || 'legacy-write' }}
           MATPORT_GATE_EXPIRES_AT: ${{ inputs.gate_expires_at }}
+          MATPORT_PILOT_RESOURCE_EXPIRES_AT: ${{ inputs.pilot_resource_expires_at }}
           VERCEL_PROJECT_ID: ${{ inputs.project_id }}
           VERCEL_PROJECT_NAME: ${{ inputs.project_name }}
           VERCEL_TEAM_ID: ${{ inputs.team_id }}
