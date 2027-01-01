@@ -50,6 +50,7 @@ export function validateGateWindow(env, now = Date.now()) {
 // window remains capped at 30 minutes by validateGateWindow.
 export function validatePilotResourceWindow(env, now = Date.now()) {
   const stamp = validateGateWindow(env, now);
+  // validateGateWindow returns YYYYMMDD-HHMM in UTC; index 8 is the separator.
   const start = Date.parse(`${stamp.slice(0, 4)}-${stamp.slice(4, 6)}-${stamp.slice(6, 8)}T${stamp.slice(9, 11)}:${stamp.slice(11, 13)}:00Z`);
   const text = env.MATPORT_PILOT_RESOURCE_EXPIRES_AT ?? '';
   const deadline = Date.parse(text);

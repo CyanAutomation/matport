@@ -191,10 +191,14 @@ test('pilot resource guard bounds the total lifetime and reserves cleanup time',
     MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:15:00Z',
     MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:50:00Z' };
   assert.equal(validatePilotResourceWindow(env, now), '20261230-2350');
+  // A 30-minute activation leaves 30 minutes before the fixed 60-minute deadline.
+  assert.equal(validatePilotResourceWindow({ ...env, MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:20:00Z' }, now),
+    '20261230-2350');
   for (const patch of [
     { MATPORT_PILOT_RESOURCE_EXPIRES_AT: undefined },
     { MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:51:00Z' },
     { MATPORT_PILOT_RESOURCE_EXPIRES_AT: '2026-12-31T00:25:00Z' },
+    { MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:20:01Z' },
     { MATPORT_GATE_EXPIRES_AT: '2026-12-31T00:40:00Z' },
     { GITHUB_REF: 'refs/heads/other' },
   ]) assert.throws(() => validatePilotResourceWindow({ ...env, ...patch }, now));
